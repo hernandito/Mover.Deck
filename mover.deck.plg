@@ -3,8 +3,8 @@
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
 <!ENTITY version   "2026.12.13b">
-<!ENTITY md5       "3ed12100930c6b59fb5813ea5ce86f7a">
-<!ENTITY sha256    "b4fce8628245831d7e417f37356cdd4224ed847e929afc975686a0f05d05545a">
+<!ENTITY md5       "cf797026a2aa60089fc0f6dec5c3064e">
+<!ENTITY sha256    "4a34349edd5bcadc777ec7d7f7d695741a657e041a1318ee38d7803a37eb23b0">
 <!ENTITY github    "hernandito/Mover.Deck">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
 <!ENTITY packageURL "https://github.com/&github;/releases/download/&version;/&name;-&version;.txz">
