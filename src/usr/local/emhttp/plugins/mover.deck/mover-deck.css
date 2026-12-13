@@ -131,6 +131,9 @@
 #mm .mm-btn:hover { border-color: var(--mm-accent); color: var(--mm-accent); }
 #mm .mm-btn.mm-btn-go { background: var(--mm-accent); border-color: var(--mm-accent); color: #fff; }
 #mm .mm-btn.mm-btn-go:hover { background: color-mix(in srgb, var(--mm-accent) 85%, #000); color: #fff; }
+/* Dark themes: white on the brighter dark-theme orange is 2.6:1, so the text is dark there, in Unraid's
+   own --inverse-text-color (falls back to the page colour where the webGUI has no such variable). */
+#mm.mm-dark .mm-btn.mm-btn-go, #mm.mm-dark .mm-btn.mm-btn-go:hover { color: var(--inverse-text-color, var(--mm-bg)); }
 #mm .mm-link { color: var(--mm-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--mm-accent) 40%, transparent); }
 
 /* options */
@@ -168,6 +171,8 @@
 #mm .mm-legend i { width: 10px; height: 10px; border-radius: 3px; }
 #mm .mm-legend b { color: var(--mm-ink); font: 600 12px var(--mm-mono); }
 #mm .mm-res { padding: 1px 7px; border-radius: 4px; font: 600 10.5px var(--mm-mono); white-space: nowrap; color: #fff; }
+/* Dark themes: the result colours are brighter there, and white on them is 2.1:1 to 3.5:1; dark text is 4.9:1 or more. */
+#mm.mm-dark .mm-res { color: var(--inverse-text-color, var(--mm-bg)); }
 #mm .mm-note-soft { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--mm-line); font-size: 12px; color: var(--mm-muted); }
 
 /* speed charts */
@@ -195,6 +200,7 @@
 #mm .mm-c-rmax { right: var(--gr); transform: translateY(-110%); }   /* above the top line, where the plot ends */
 #mm .mm-c-rmid { right: 0; width: calc(var(--gr) - 5px); text-align: left; transform: translateY(-50%); }   /* in the margin, level with its line */
 #mm .mm-cap-rate { font-weight: 600; color: #069b4a; }
+#mm.mm-dark .mm-cap-rate { color: var(--mm-read); }                 /* the same green as the line it names */
 /* Unraid's page title, on this page only (this stylesheet loads only here). */
 div.title:first-of-type { margin-bottom: 1px; }
 #mm .mm-c-dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--mm-accent); }
@@ -300,6 +306,7 @@ div.title:first-of-type { margin-bottom: 1px; }
 #mm .mm-hday { font: 600 14px/1.15 var(--mm-display); letter-spacing: .02em; }
 #mm .mm-hday small { display: block; font: 11px var(--mm-mono); color: var(--mm-muted); letter-spacing: 0; }
 #mm .mm-dur { height: 12px; border-radius: 4px; background: var(--mm-track); overflow: hidden; border: solid 1px #c5c5c5; }
+#mm.mm-dark .mm-dur { border-color: var(--border-color, var(--mm-line)); }   /* the light grey glares on a dark page: Unraid's border colour */
 #mm .mm-dur i { display: block; height: 100%; border-radius: 4px; background: var(--mm-accent); opacity: .7; }
 #mm .mm-hrow.mm-sel .mm-dur { background: var(--mm-panel); }
 
