@@ -25,7 +25,7 @@
         launch="MoverDeck"
         icon="mover.deck.png"
         min="7.0.0"
-        support="https://github.com/&github;/issues">
+        support="https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/">
 
 <CHANGES>
 ###2026.12.13b

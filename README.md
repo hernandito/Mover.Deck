@@ -101,4 +101,5 @@ Both are released under the MIT licence (see [LICENSE](LICENSE)).
 
 ## Support
 
-Questions and bug reports: [GitHub issues](https://github.com/hernandito/Mover.Deck/issues).
+- **Questions, help and discussion:** the [Mover Deck thread on the unRAID forum](https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/).
+- **Bug reports and requests:** [GitHub issues](https://github.com/hernandito/Mover.Deck/issues).
