@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/moverlogo-dark.png">
-    <img src="branding/moverlogo.png" alt="Mover Deck" width="460">
+    <source media="(prefers-color-scheme: dark)" srcset="branding/moverlogo-animated-dark.svg">
+    <img src="branding/moverlogo-animated.svg" alt="Mover Deck" width="478">
   </picture>
 </p>
 
