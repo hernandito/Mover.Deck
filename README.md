@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Community Applications" src="https://img.shields.io/badge/Community%20Applications-coming%20soon-d45e0b">
+  <img alt="Community Applications" src="https://img.shields.io/badge/Community%20Applications-pending%20review-d45e0b">
   <img alt="unRAID 7.0+" src="https://img.shields.io/badge/unRAID-7.0%2B-f15a2c">
   <img alt="Every run recorded" src="https://img.shields.io/badge/history-every%20run-2ea043">
   <img alt="Read-only towards the mover" src="https://img.shields.io/badge/mover-read--only-555">
@@ -79,7 +79,9 @@ While the mover is idle the page checks every 10 seconds and skips the expensive
 
 ## Install
 
-In **Apps** (Community Applications), search for **Mover Deck**. Or in **Plugins → Install Plugin**, paste:
+> **Community Applications: pending review.** Mover Deck has been submitted to Community Applications and is waiting for approval. Until it is listed in **Apps**, install it by URL as below; it updates the same way either way.
+
+In **Plugins → Install Plugin**, paste:
 
 ```
 https://raw.githubusercontent.com/hernandito/Mover.Deck/main/mover.deck.plg
