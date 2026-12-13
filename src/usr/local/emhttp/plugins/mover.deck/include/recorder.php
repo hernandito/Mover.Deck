@@ -27,14 +27,20 @@ $opt = getopt('', ['trigger:', 'wait:', 'check', 'sizes', 'measure']);
 // --- cron (mm_cron_match and mm_mover_schedule are in history.php) --------------------------
 
 // The recorder follows the mover's schedule; written to the flash drive only when it changes.
+// Unraid's update_cron only takes the cron files of registered plugins, and a new install is
+// registered only after its install script ends: so also make sure the system crontab really
+// has these lines, and rebuild it when it doesn't.
 function mm_sync_cron() {
   $php = '/usr/bin/php '.MM_PLUGIN.'/include/recorder.php';
   $cron = "# Mover Deck: record each mover run (same schedule as the mover), and check every 30 minutes\n";
   $schedule = mm_mover_schedule();
   if (preg_match('/^\S+(\s+\S+){4}$/', $schedule)) $cron .= "$schedule $php --trigger schedule --wait 180 &> /dev/null\n";
   $cron .= "*/30 * * * * $php --check &> /dev/null\n";
-  if (@file_get_contents(MM_CRON) === $cron) return;
-  if (@file_put_contents(MM_CRON, $cron) !== false) exec('/usr/local/sbin/update_cron');
+  $same = @file_get_contents(MM_CRON) === $cron;
+  $active = str_contains((string)@file_get_contents('/etc/cron.d/root'), "$php --check");
+  if ($same && $active) return;
+  if (!$same && @file_put_contents(MM_CRON, $cron) === false) return;
+  exec('/usr/local/sbin/update_cron');
 }
 
 // --- one sample, from the dashboard's own status script -------------------------------------
@@ -131,8 +137,13 @@ function mm_import_missed() {
     ];
     mm_lookup($run['files'], [], MM_MAX_LOOKUPS);
     mm_totals($run);
-    mm_save_run($dir, $run);
     $known[] = $start;
+    // Looking up the files can take minutes, and meanwhile the run may have been recorded (or
+    // restored from a backup): check again just before saving, so a run rebuilt from the log
+    // never replaces one with its speed graph.
+    if (is_file("$dir/{$run['id']}.json.gz")) continue;
+    foreach (mm_index($dir) as $r) if (abs($r['start'] - $start) <= 90) continue 2;
+    mm_save_run($dir, $run);
   }
 }
 

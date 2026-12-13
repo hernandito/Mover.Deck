@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.13a">
+<!ENTITY version   "2026.12.13b">
 <!ENTITY md5       "49b4d718c198063ae415131f2a796f39">
 <!ENTITY sha256    "90b33974cf25bbf2b79cef242a6f1a610c299673b6918730ef1d34ada969cc4b">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,6 +28,10 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.13b
+- Fixed: on a fresh install, mover runs were not recorded until the next reboot. unRAID only schedules a plugin's jobs once the plugin is fully installed, so Mover Deck now sets up its recorder just after that, and repairs the schedule itself if the recorder is ever missing from it.
+- Fixed: rebuilding missed runs from the mover's log (which can take a few minutes) could replace a run that had been recorded in the meantime, losing its speed graph. It now checks again just before saving and never replaces a recorded run.
+
 ###2026.12.13a
 - Tidier for the Community Applications review: the Mover tab and the Settings, Utilities entry share one page file (no eval), and only Docker container IDs reach the command that lists the apps using each drive. Nothing changes on the page.
 
@@ -59,7 +63,10 @@ true
 <INLINE>
 # The history's recorder: write its cron (it follows the mover's schedule) and add any runs
 # that finished unseen, from the mover's log. In the background: it may wait on a running mover.
-/usr/bin/php &plugdir;/include/recorder.php --check > /dev/null 2>&amp;1 &amp;
+# Unraid's update_cron skips a plugin until it is registered in /var/log/plugins, which for a
+# new install happens just after this script ends: so wait for that first (up to 2 minutes).
+( for i in $(seq 120); do [ -e /var/log/plugins/&name;.plg ] &amp;&amp; break; sleep 1; done
+  /usr/bin/php &plugdir;/include/recorder.php --check ) > /dev/null 2>&amp;1 &amp;
 echo ""
 echo "----------------------------------------------------"
 echo " Mover Deck &version; installed."
