@@ -6,14 +6,31 @@
 </p>
 
 <p align="center">
-  <b>See what Unraid's mover is doing right now, and what it did while you slept.</b>
+  <b>A mover dashboard with a memory, for unRAID.</b><br>
+  See what the mover is doing right now, and what it did while you&nbsp;slept.
 </p>
+
+<p align="center">
+  <img alt="Community Applications" src="https://img.shields.io/badge/Community%20Applications-coming%20soon-d45e0b">
+  <img alt="unRAID 7.0+" src="https://img.shields.io/badge/unRAID-7.0%2B-f15a2c">
+  <img alt="Every run recorded" src="https://img.shields.io/badge/history-every%20run-2ea043">
+  <img alt="Read-only towards the mover" src="https://img.shields.io/badge/mover-read--only-555">
+  <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-blue">
+</p>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/hernandito" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="122" height="34"></a>
+</p>
+
+---
 
 <p align="center">
   <img src="screenshot-history.png" alt="Mover Deck while the mover is idle: Last run, Last 9 days, Run history and Waiting on cache" width="900">
 </p>
 
-The mover usually runs in the middle of the night, and Unraid shows little more than "Moving". Mover Deck adds a **Mover** tab that shows the mover live, and keeps a record of every run so you can look back at any time: how long it took, how fast it went, what it moved and to which drive, and what it left on the cache and why.
+## What it is
+
+The mover usually runs in the middle of the night, and unRAID shows little more than "Moving". Mover Deck adds a **Mover** tab that shows the mover live, and keeps a record of every run so you can look back at any time: how long it took, how fast it went, what it moved and to which drive, and what it left on the cache and why.
 
 ## Features
 
@@ -43,7 +60,7 @@ The mover usually runs in the middle of the night, and Unraid shows little more 
 - **How long to keep the history.**
 
 <p align="center">
-  <img src="screenshot-main.png" alt="The Mover Deck button beside Move in the Array Operation section of Unraid's Main page" width="700">
+  <img src="screenshot-main.png" alt="The Mover Deck button beside Move in the Array Operation section of unRAID's Main page" width="700">
   <br><sub>The Mover Deck button beside Move, on the Main page</sub>
 </p>
 
@@ -68,7 +85,7 @@ In **Apps** (Community Applications), search for **Mover Deck**. Or in **Plugins
 https://raw.githubusercontent.com/hernandito/Mover.Deck/main/mover.deck.plg
 ```
 
-Requires Unraid 7.0 or later.
+Requires unRAID 7.0 or later.
 
 **Coming from Mover Dashboard?** Mover Deck does everything it does. Both add a Mover tab, so remove Mover Dashboard under **Plugins** once Mover Deck is installed. Your old run history (appdata/mover.dashboard) is not removed by either plugin.
 
