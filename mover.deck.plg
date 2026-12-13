@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.13">
+<!ENTITY version   "2026.12.13a">
 <!ENTITY md5       "49b4d718c198063ae415131f2a796f39">
 <!ENTITY sha256    "90b33974cf25bbf2b79cef242a6f1a610c299673b6918730ef1d34ada969cc4b">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,10 +28,13 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.13a
+- Tidier for the Community Applications review: the Mover tab and the Settings, Utilities entry share one page file (no eval), and only Docker container IDs reach the command that lists the apps using each drive. Nothing changes on the page.
+
 ###2026.12.13
 - First release of Mover Deck, based on Mover Dashboard by RapidMark, with run history and much more.
 - Live: the file being moved and its progress, the queue, what waits on each cache pool, read and write per drive with the apps using them, and a speed graph with a files-per-second line for runs of small files.
-- History: every mover run is recorded, scheduled runs overnight included, and kept 3, 7, 9, 14 or 30 days in appdata. Last run, Last 7 days, Run history, and a details page per run: its speed graph, the files grouped by folder, the drive each went to, and what was not moved and why.
+- History: every mover run is recorded, scheduled runs overnight included, and kept 3, 7, 9, 14 or 30 days in appdata. Last run, a chart of the recent days, Run history, and a details page per run: its speed graph, the files grouped by folder, the drive each went to, and what was not moved and why.
 - Waiting on cache: what is still on each pool and why, the next scheduled run with an estimate of how long it will take, and each pool's space.
 - Options: hide the Mover tab (Mover Deck stays under Settings, Utilities), and a Mover Deck button beside Move on the Main page.
 - Light on the server while the mover is idle.

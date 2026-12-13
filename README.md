@@ -25,7 +25,7 @@
 ---
 
 <p align="center">
-  <img src="screenshot-history.png" alt="Mover Deck while the mover is idle: Last run, Last 9 days, Run history and Waiting on cache" width="900">
+  <img src="screenshots/screenshot-history.png" alt="Mover Deck while the mover is idle: Last run, Last 9 days, Run history and Waiting on cache" width="900">
 </p>
 
 ## What it is
@@ -60,7 +60,7 @@ The mover usually runs in the middle of the night, and unRAID shows little more 
 - **How long to keep the history.**
 
 <p align="center">
-  <img src="screenshot-main.png" alt="The Mover Deck button beside Move in the Array Operation section of unRAID's Main page" width="700">
+  <img src="screenshots/screenshot-main.png" alt="The Mover Deck button beside Move in the Array Operation section of unRAID's Main page" width="700">
   <br><sub>The Mover Deck button beside Move, on the Main page</sub>
 </p>
 
@@ -68,12 +68,12 @@ The mover usually runs in the middle of the night, and unRAID shows little more 
 While the mover is idle the page checks every 10 seconds and skips the expensive checks that only matter during a run. Mover Deck only ever reads what the mover does: it never starts, stops or changes it.
 
 <p align="center">
-  <img src="screenshot-live.png" alt="Mover Deck while the mover runs: This run, Moving now, the speed graph, Just moved and Next up" width="900">
+  <img src="screenshots/screenshot-live.png" alt="Mover Deck while the mover runs: This run, Moving now, the speed graph, Just moved and Next up" width="900">
   <br><sub>While the mover runs</sub>
 </p>
 
 <p align="center">
-  <img src="screenshot-run.png" alt="One run in Mover Deck: its speed graph, the files it moved grouped by folder, and where they went" width="900">
+  <img src="screenshots/screenshot-run.png" alt="One run in Mover Deck: its speed graph, the files it moved grouped by folder, and where they went" width="900">
   <br><sub>One run, opened from Run history</sub>
 </p>
 

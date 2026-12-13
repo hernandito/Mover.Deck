@@ -6,10 +6,10 @@
  *   POST menu=yes|no main=... -> save them (Unraid checks csrf_token on every POST)
  *
  *   menu  show the Mover tab in the menu bar (the dashboard is also under Settings → Utilities)
- *   main  add a Dashboard button beside the Move button on the Main page
+ *   main  add a Mover Deck button beside the Move button on the Main page
  *   days  how many days of mover runs the history keeps (3, 7, 9, 14 or 30; 9 by default)
  *
- * Mover.page and MoverButton.page read the file directly in their Cond lines.
+ * MoverDeck.page (its Cond line) and MoverDeckButton.page read the file directly.
  */
 
 header('Content-Type: application/json');

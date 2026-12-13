@@ -7,6 +7,5 @@ Markdown="false"
 <?
 // The same page as the Mover tab, also listed under Settings → Utilities, so it stays
 // reachable when the Mover tab is hidden from the menu bar (see the options).
-[, $mdPage] = explode("\n---\n", (string)file_get_contents("$docroot/plugins/mover.deck/MoverDeckView.page"), 2);
-eval('?>'.$mdPage);
+include "$docroot/plugins/mover.deck/include/deck.php";
 ?>

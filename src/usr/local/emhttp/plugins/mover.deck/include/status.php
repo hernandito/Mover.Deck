@@ -127,7 +127,9 @@ function containers($now) {
   $cache = read_json(STATE_DIR.'/containers.json', []);
   if (($cache['t'] ?? 0) >= $now - 60) return $cache['list'];
   $list = [];
-  $ids = preg_replace('/\s+/', ' ', trim((string)@shell_exec('docker ps -q --no-trunc 2>/dev/null')));
+  // Container IDs only (64 hex characters each), so nothing else ever reaches the command line.
+  preg_match_all('/\b[0-9a-f]{64}\b/', (string)@shell_exec('docker ps -q --no-trunc 2>/dev/null'), $found);
+  $ids = implode(' ', $found[0]);
   if ($ids !== '') {
     $fmt = '{{.Id}}|{{.Name}}|{{range .Mounts}}{{.Destination}}={{.Source}};{{end}}';
     foreach (explode("\n", trim((string)@shell_exec('docker inspect --format '.escapeshellarg($fmt).' '.$ids.' 2>/dev/null'))) as $line) {
