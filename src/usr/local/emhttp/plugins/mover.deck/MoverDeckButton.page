@@ -1,0 +1,33 @@
+Menu="Buttons:99"
+Link="md-main-button"
+---
+<?
+// Unraid adds every "Buttons" page to each page's head; Link= keeps it out of the header bar.
+// On Main: clicking the mover's Move button starts the history's recorder straight away (so a
+// manual run is recorded from its first second), and, when the option is on, a Mover Deck
+// button sits beside Move.
+$mdSettings = @parse_ini_file('/boot/config/plugins/mover.deck/settings.cfg') ?: [];
+$mdButton = ($mdSettings['main'] ?? 'no') === 'yes';
+$mdMenu = ($mdSettings['menu'] ?? 'yes') !== 'no';
+?>
+<script>
+$(function () {
+  var move = document.getElementById('mover-button');
+  if (!move || document.getElementById('md-main-button')) return;
+  move.addEventListener('click', function () {
+    var body = new URLSearchParams({ action: 'record', trigger: 'manual', csrf_token: typeof csrf_token !== 'undefined' ? csrf_token : '' });
+    fetch('/plugins/mover.deck/include/history.php', { method: 'POST', body: body }).catch(function () {});
+  });
+<?if ($mdButton):?>
+  var button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'md-main-button';
+  button.title = 'Open Mover Deck';
+  button.style.cssText = 'margin-left:6px;display:inline-flex;align-items:center;gap:6px;vertical-align:middle';
+  button.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M2 6h11v9H2z"/><path d="M13 9h4l3 3v3h-7z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/></svg>Mover Deck';
+  button.onclick = function () { location.href = '<?=$mdMenu ? '/MoverDeck' : '/Settings/MoverDeckUtility'?>'; };
+  move.insertAdjacentElement('afterend', button);
+<?endif;?>
+});
+</script>

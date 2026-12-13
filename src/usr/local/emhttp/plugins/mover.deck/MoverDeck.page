@@ -1,0 +1,7 @@
+Menu="Tasks:96"
+Type="xmenu"
+Name="Mover"
+Code="f0d1"
+Tabs="false"
+Cond="((@parse_ini_file('/boot/config/plugins/mover.deck/settings.cfg') ?: [])['menu'] ?? 'yes') != 'no'"
+---
