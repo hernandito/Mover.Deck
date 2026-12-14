@@ -21,7 +21,7 @@ const MM_SAMPLE = 5;                        // seconds between samples
 const MM_MAX_LOOKUPS = 5000;                // files whose drive and size are looked up
 const MM_CRON = '/boot/config/plugins/mover.deck/mover.deck.cron';
 
-$opt = getopt('', ['trigger:', 'wait:', 'check', 'sizes', 'measure']);
+$opt = getopt('', ['trigger:', 'wait:', 'check', 'sizes', 'measure', 'compare']);
 @mkdir(MM_STATE, 0700, true);
 
 // --- cron (mm_cron_match and mm_mover_schedule are in history.php) --------------------------
@@ -110,16 +110,25 @@ function mm_record($trigger, $wait) {
   $run['files'] = mm_log_files($start - 5, $run['end'] + 5);
   mm_lookup($run['files'], $seen, MM_MAX_LOOKUPS);
   mm_totals($run);
-  mm_save_run(mm_history_dir(), $run);
+  $dir = mm_history_dir();
+  mm_save_run($dir, $run);
   @unlink(MM_STATE.'/run-live.json');
   @unlink(MM_STATE.'/recorder.pid');
+  // What the run left on the pools: compare those copies with the array now (by size and date),
+  // note which program holds the files it skipped as in use, then a notice if anything new was
+  // left behind.
+  mm_compare_leftovers($dir);
+  mm_record_holders($dir);
+  mm_notify_left($dir);
 }
 
 // --- runs that finished unseen: from the mover's log ----------------------------------------
 
+// Returns how many runs it added.
 function mm_import_missed() {
   $dir = mm_history_dir();
-  if (!$dir) return;
+  if (!$dir) return 0;
+  $added = 0;
   $lines = mm_log_lines();
   $known = array_column(mm_index($dir), 'start');
   $keep = time() - mm_settings()['days'] * 86400;
@@ -143,8 +152,9 @@ function mm_import_missed() {
     // never replaces one with its speed graph.
     if (is_file("$dir/{$run['id']}.json.gz")) continue;
     foreach (mm_index($dir) as $r) if (abs($r['start'] - $start) <= 90) continue 2;
-    mm_save_run($dir, $run);
+    if (mm_save_run($dir, $run)) $added++;
   }
+  return $added;
 }
 
 // --sizes: look up the drives and sizes of the runs imported from the mover's log again.
@@ -180,10 +190,16 @@ function mm_measure_pools($maxAge = 4 * 3600) {
     $out = trim((string)shell_exec('nice -n 19 ionice -c3 du -sxk '.escapeshellarg("/mnt/$pool/$name").' 2>/dev/null'));
     if (preg_match('/^(\d+)/', $out, $m)) $stays[$pool][$name] = (int)$m[1] * 1024;
   }
+  // Folders the mover will never move ("Left on the cache"), sized the same way.
+  $never = [];
+  foreach (mm_never_moved() as $n) {
+    $out = trim((string)shell_exec('nice -n 19 ionice -c3 du -sxk '.escapeshellarg("/mnt/{$n['pool']}/{$n['folder']}").' 2>/dev/null'));
+    if (preg_match('/^(\d+)/', $out, $m)) $never["{$n['pool']}/{$n['folder']}"] = (int)$m[1] * 1024;
+  }
   $t0 = microtime(true);
   exec('nice -n 19 fuser -s '.escapeshellarg(__FILE__).' 2>/dev/null');
   $check = round(microtime(true) - $t0, 2);
-  mm_write_json(MM_STATE.'/pools.json', ['t' => time(), 'stays' => $stays, 'check' => $check]);
+  mm_write_json(MM_STATE.'/pools.json', ['t' => time(), 'stays' => $stays, 'never' => $never, 'check' => $check]);
 }
 
 // --- main -----------------------------------------------------------------------------------
@@ -193,11 +209,21 @@ if (isset($opt['sizes'])) {
   mm_fill_sizes();
 } elseif (isset($opt['measure'])) {
   mm_measure_pools(300);
+} elseif (isset($opt['compare'])) {
+  // The page found a file left on a pool with no comparison yet: one at a time, never while
+  // the mover runs (the recorder compares right after each run anyway).
+  $lock = fopen(MM_STATE.'/compare.lock', 'c');
+  if ($lock && flock($lock, LOCK_EX | LOCK_NB) && !mm_mover_running()) mm_compare_leftovers(mm_history_dir());
 } elseif (isset($opt['check'])) {
   mm_sync_cron();
   mm_measure_pools();
   if (mm_mover_running() && !mm_recording()) mm_record('check', 0);
-  mm_import_missed();
+  if (mm_import_missed() > 0) {
+    // Runs found in the mover's log (finished unseen): their leftovers count like any run's.
+    $dir = mm_history_dir();
+    mm_compare_leftovers($dir);
+    mm_notify_left($dir);
+  }
 } else {
   mm_record($opt['trigger'] ?? 'manual', max(0, (int)($opt['wait'] ?? 0)));
 }

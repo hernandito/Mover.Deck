@@ -25,6 +25,8 @@ function mm_settings() {
     'menu' => ($s['menu'] ?? 'yes') === 'no' ? 'no' : 'yes',
     'main' => ($s['main'] ?? 'no') === 'yes' ? 'yes' : 'no',
     'days' => in_array($days, MM_DAYS, true) ? $days : 9,
+    'notify' => ($s['notify'] ?? 'yes') === 'no' ? 'no' : 'yes',
+    'fix' => ($s['fix'] ?? 'no') === 'yes' ? 'yes' : 'no',
   ];
 }
 
@@ -70,12 +72,12 @@ function mm_next_run($from = null) {
 }
 
 // --- the cache pools the mover empties ----------------------------------------------------
-// Share settings: name => [use (yes|no|only|prefer), pool].
+// Share settings: name => [use (yes|no|only|prefer), pool, secondary pool].
 function mm_shares() {
   $out = [];
   foreach (glob('/boot/config/shares/*.cfg') ?: [] as $cfg) {
     $ini = @parse_ini_file($cfg) ?: [];
-    $out[basename($cfg, '.cfg')] = [$ini['shareUseCache'] ?? 'no', $ini['shareCachePool'] ?? ''];
+    $out[basename($cfg, '.cfg')] = [$ini['shareUseCache'] ?? 'no', $ini['shareCachePool'] ?? '', $ini['shareCachePool2'] ?? ''];
   }
   return $out;
 }
@@ -101,6 +103,185 @@ function mm_pools() {
     $out[] = ['pool' => $pool, 'total' => $total, 'used' => max(0, $total - $free), 'free' => $free, 'stays' => $stays, 'measured' => $sizes['t'] ?? null];
   }
   return $out;
+}
+
+// --- what the mover left on the pools --------------------------------------------------------
+
+// The folder a file is grouped under: the share and up to two more levels ("Media/Movies/Rose (2026)").
+function mm_folder($rel) {
+  $p = explode('/', $rel);
+  array_pop($p);
+  return implode('/', array_slice($p, 0, 3)) ?: $rel;
+}
+
+// The files the recorded runs left on a pool that are still there now, each once, with the
+// reason from the newest run that listed it: exists (also on the array: the mover never
+// overwrites), failed (with the mover's message) or skipped (in use; "streak" = how many of the
+// newest runs in a row skipped it). Only the pools are looked at, so no array drive wakes up.
+function mm_leftovers($dir, $index) {
+  if (!$dir) return [];
+  $files = $streak = [];
+  $alive = null;
+  foreach ($index as $sum) {                                         // newest run first
+    $t = $sum['totals'] ?? [];
+    if (($t['files'] ?? 0) === 0) continue;                          // processed nothing: says nothing
+    $left = ($t['exists'] ?? 0) + ($t['failed'] ?? 0) + ($t['skipped'] ?? 0);
+    $skipped = [];
+    foreach ($left ? (mm_read_json("$dir/{$sum['id']}.json.gz")['files'] ?? []) : [] as $f) {
+      if (($f['result'] ?? '') === 'moved' || empty($f['pool']) || empty($f['rel'])) continue;
+      $key = "{$f['pool']}/{$f['rel']}";
+      if ($f['result'] === 'skipped') $skipped[$key] = true;
+      $files[$key] ??= ['pool' => $f['pool'], 'rel' => $f['rel'], 'result' => $f['result'], 'error' => $f['error'] ?? '', 'run' => $sum['id']];
+    }
+    $alive = $alive === null ? $skipped : array_intersect_key($alive, $skipped);
+    foreach ($alive as $key => $_) $streak[$key] = ($streak[$key] ?? 0) + 1;
+  }
+  $out = [];
+  foreach ($files as $key => $f) {
+    if (!preg_match('/^[a-z0-9_-]+$/i', $f['pool']) || str_contains($f['rel'], '..') || !is_file("/mnt/{$f['pool']}/{$f['rel']}")) continue;
+    if ($f['result'] === 'skipped') $f['streak'] = $streak[$key] ?? 1;
+    $out[] = $f;
+  }
+  return $out;
+}
+
+// The array drive holding the other copy of a file the mover left on a pool. unRAID's user-share
+// layer lists every drive that has the path (system.LOCATIONS, e.g. "cache,disk4"); it is served
+// from memory when the Dynamix Cache Directories plugin covers the share.
+function mm_array_copy($rel) {
+  $locs = trim((string)shell_exec('getfattr --absolute-names --only-values -n system.LOCATIONS '.escapeshellarg("/mnt/user/$rel").' 2>/dev/null'));
+  foreach (explode(',', $locs) as $l) if (preg_match('/^disk\d+$/', $l) && is_file("/mnt/$l/$rel")) return $l;
+  if ($locs !== '') return null;                       // listed, but on no array drive: no copy there
+  // No list (an older unRAID): look on each array drive.
+  foreach (glob('/mnt/disk[0-9]*', GLOB_ONLYDIR) ?: [] as $d) if (is_file("$d/$rel")) return basename($d);
+  return null;
+}
+
+// Compare a file left on a pool with its copy on the array, by size and modification time only
+// (no file is read): same, cache (the pool's copy is newer), array (the array's is newer),
+// differ (same time, different size) or gone (no copy on the array any more).
+function mm_compare_one($pool, $rel) {
+  $c = @stat("/mnt/$pool/$rel");
+  if (!$c) return null;
+  $disk = mm_array_copy($rel);
+  $a = $disk ? @stat("/mnt/$disk/$rel") : false;
+  if (!$a) $v = 'gone';
+  elseif ($a['size'] === $c['size'] && abs($a['mtime'] - $c['mtime']) <= 1) $v = 'same';
+  elseif ($c['mtime'] > $a['mtime'] + 1) $v = 'cache';
+  elseif ($a['mtime'] > $c['mtime'] + 1) $v = 'array';
+  else $v = 'differ';
+  return ['verdict' => $v, 'disk' => $disk, 'cs' => $c['size'], 'cm' => $c['mtime'],
+          'as' => $a ? $a['size'] : null, 'am' => $a ? $a['mtime'] : null, 't' => time()];
+}
+
+// The saved comparisons (history/compare.json), keyed "pool/rel". One still counts while the
+// pool's copy has the size and time it had then.
+function mm_compared($dir) {
+  return $dir ? mm_read_json("$dir/compare.json", []) : [];
+}
+function mm_compare_valid($rec, $pool, $rel) {
+  return $rec && @filesize("/mnt/$pool/$rel") === $rec['cs'] && @filemtime("/mnt/$pool/$rel") === $rec['cm'];
+}
+
+// Compare every "exists" leftover that has no valid comparison yet, and drop the ones that are
+// no longer left. The recorder runs it after each run, and in the background when the page finds
+// one missing (e.g. just after installing).
+function mm_compare_leftovers($dir) {
+  if (!$dir) return;
+  $old = mm_compared($dir);
+  $new = [];
+  foreach (mm_leftovers($dir, mm_index($dir)) as $f) {
+    if ($f['result'] !== 'exists') continue;
+    $key = "{$f['pool']}/{$f['rel']}";
+    $rec = $old[$key] ?? null;
+    if (!mm_compare_valid($rec, $f['pool'], $f['rel'])) $rec = mm_compare_one($f['pool'], $f['rel']);
+    if ($rec) $new[$key] = $rec;
+  }
+  if ($new !== $old) mm_write_json("$dir/compare.json", $new);
+}
+
+// Files the mover will never move, for shares that ARE set to move from a pool to the array
+// (shareUseCache=yes): every other share is where its settings put it on purpose, and is never
+// looked at. A top-level folder on a pool is a share's folder (unRAID merges every disk's and
+// pool's folder of that name into /mnt/user/<name>), and the mover only empties the pool the
+// share's settings name (the same rules as /usr/local/sbin/mover). Reported:
+//   otherpool  the share's files sit on another pool than the one it moves from (often after
+//              the share's pool was changed, or an app writing to /mnt/<pool>/... directly)
+//   nopool2    the share moves to a second pool that doesn't exist, so the mover skips it
+//   case       a folder named like the share apart from upper/lower case: the mover only moves
+//              the folder named exactly like the share
+// Only folders that hold a file count. Only pools are looked at, so no array drive wakes up.
+function mm_never_moved($dir = null) {
+  $moving = array_filter(mm_shares(), fn($s) => $s[0] === 'yes' && $s[1] !== '');
+  if (!$moving) return [];
+  $ign = $dir ? mm_ignored($dir) : [];
+  $out = [];
+  foreach (@parse_ini_file('/var/local/emhttp/disks.ini', true) ?: [] as $pool => $d) {
+    if (($d['type'] ?? '') !== 'Cache' || !preg_match('/^[a-z0-9_-]+$/i', $pool) || !is_dir("/mnt/$pool")) continue;
+    foreach (scandir("/mnt/$pool") ?: [] as $name) {
+      if ($name === '' || $name[0] === '.' || !is_dir("/mnt/$pool/$name") || isset($ign["folder:$pool/$name"])) continue;
+      $why = $share = null;
+      if (isset($moving[$name])) {
+        [, $p1, $p2] = $moving[$name];
+        $share = $name;
+        if ($pool === $p1) $why = ($p2 !== '' && !is_dir("/mnt/$p2")) ? 'nopool2' : null;
+        elseif ($pool !== $p2) $why = 'otherpool';
+      } else {
+        foreach ($moving as $s => $_) if (strcasecmp($s, $name) === 0) { $why = 'case'; $share = $s; break; }
+      }
+      if (!$why || !mm_has_file("/mnt/$pool/$name")) continue;
+      [, $p1, $p2] = $moving[$share];
+      $out[] = ['pool' => $pool, 'folder' => $name, 'why' => $why, 'share' => $share, 'p1' => $p1, 'p2' => $p2];
+    }
+  }
+  return $out;
+}
+
+// Whether a folder holds at least one file anywhere below it (stops at the first one).
+function mm_has_file($path) {
+  try {
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+      RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD);
+    foreach ($it as $f) if ($f->isFile()) return true;
+  } catch (Throwable $e) {}
+  return false;
+}
+
+// The leftovers the panel shows: in-use files only once the same file was skipped 3 runs in a
+// row (a single skip moves on the next run), and nothing the user chose to leave ("Leave it").
+function mm_left_shown($dir, $left) {
+  $ign = mm_ignored($dir);
+  return array_values(array_filter($left, fn($f) =>
+    ($f['result'] !== 'skipped' || ($f['streak'] ?? 0) >= 3) && !isset($ign["file:{$f['pool']}/{$f['rel']}"])));
+}
+
+// Tell unRAID's notifications about files newly left on the cache. Only what is new since the
+// last notice, so the same files don't bring a notice every night.
+function mm_notify_left($dir) {
+  if (!$dir) return;
+  $keys = array_merge(array_map(fn($f) => "{$f['result']}:{$f['pool']}/{$f['rel']}", mm_left_shown($dir, mm_leftovers($dir, mm_index($dir)))),
+                      array_map(fn($n) => "folder:{$n['pool']}/{$n['folder']}", mm_never_moved($dir)));
+  $old = mm_read_json("$dir/notified.json", []);
+  mm_write_json("$dir/notified.json", array_values($keys));
+  $fresh = array_diff($keys, $old);
+  if (!$fresh || mm_settings()['notify'] !== 'yes') return;
+  [$subject, $text] = mm_left_notice($fresh);
+  exec('/usr/local/emhttp/webGui/scripts/notify -e '.escapeshellarg('Mover Deck').' -s '.escapeshellarg($subject)
+     .' -d '.escapeshellarg($text).' -i warning -l /Settings/MoverDeckUtility > /dev/null 2>&1');
+}
+
+// The notice's subject and text for the newly left files ("exists:pool/rel", ...).
+function mm_left_notice($fresh) {
+  $count = ['exists' => 0, 'failed' => 0, 'skipped' => 0, 'folder' => 0];
+  foreach ($fresh as $k) { $kind = strtok($k, ':'); if (isset($count[$kind])) $count[$kind]++; }
+  $files = $count['exists'] + $count['failed'] + $count['skipped'];
+  $parts = [];
+  if ($count['exists']) $parts[] = "{$count['exists']} already on the array";
+  if ($count['failed']) $parts[] = "{$count['failed']} could not be moved";
+  if ($count['skipped']) $parts[] = "{$count['skipped']} in use 3 runs in a row";
+  if ($count['folder']) $parts[] = $count['folder'].' '.($count['folder'] === 1 ? 'folder' : 'folders').' the mover will never move (share settings)';
+  $subject = $files ? "$files ".($files === 1 ? 'file' : 'files').' left on the cache' : 'Files the mover will never move';
+  return [$subject, ucfirst(implode(', ', $parts)).'. Open Mover Deck to see them.'];
 }
 
 // Where the history lives: Docker's appdata folder, read from its pool directly when the
@@ -265,8 +446,7 @@ function mm_totals(&$run) {
     if ($f['disk']) $disks[$f['disk']] = ($disks[$f['disk']] ?? 0) + (int)$f['size'];
   }
   // Sizes count as known when most moved files still have one (a few may be gone since).
-  $t['sized'] = $t['moved'] > 0 ? $t['unsized'] <= $t['moved'] / 2 : true;
-  arsort($disks);
+  $t['sized'] = $t['moved'] > 0 ? $t['unsized'] <= $t['moved'] / 2 : true;  arsort($disks);
   $run['totals'] = $t;
   $run['shares'] = array_keys($shares);
   $run['pools'] = array_keys($pools);
@@ -274,6 +454,123 @@ function mm_totals(&$run) {
   $writing = array_filter(array_column($run['samples'] ?? [], 1), fn($w) => $w >= 1);
   $run['peak'] = $writing ? round(max($writing), 1) : null;
   $run['avg'] = $writing ? round(array_sum($writing) / count($writing), 1) : null;
+}
+
+// --- "Leave it": what the user chose to stop hearing about ----------------------------------------
+// Keys "file:pool/rel" (a file left on a pool) and "folder:pool/name" (a folder the mover will never
+// move). Kept in the history folder (appdata). Nothing about the files changes.
+function mm_ignored($dir) {
+  return $dir ? mm_read_json("$dir/ignored.json", []) : [];
+}
+function mm_ignore($dir, $keys) {
+  $ign = mm_ignored($dir);
+  foreach ($keys as $k) if (is_string($k) && preg_match('#^(file|folder):[a-z0-9_-]+/[^\n]{1,1000}$#i', $k)) $ign[$k] = time();
+  return mm_write_json("$dir/ignored.json", $ign);
+}
+
+// --- which program holds a file open --------------------------------------------------------------
+
+// The container a process runs in, or ''. Docker processes carry "/docker/<id>" in their cgroup.
+function mm_container_of($pid) {
+  static $names = null;
+  if (!preg_match('#/docker/([0-9a-f]{64})#', (string)@file_get_contents("/proc/$pid/cgroup"), $m)) return '';
+  if ($names === null) {
+    $names = [];
+    foreach (explode("\n", trim((string)shell_exec("docker ps --no-trunc --format '{{.ID}} {{.Names}}' 2>/dev/null"))) as $l) {
+      [$id, $name] = array_pad(explode(' ', $l, 2), 2, '');
+      if ($id !== '') $names[$id] = $name;
+    }
+  }
+  return $names[$m[1]] ?? 'a container';
+}
+
+// The programs that have a file open: ["qbittorrent-nox (container qBittorrent)", ...].
+function mm_holders_of($path) {
+  $who = [];
+  foreach (preg_split('/\s+/', trim((string)shell_exec('fuser '.escapeshellarg($path).' 2>/dev/null'))) as $pid) {
+    $pid = preg_replace('/\D/', '', $pid);
+    if ($pid === '' || !is_dir("/proc/$pid")) continue;
+    $box = mm_container_of($pid);
+    $who[] = trim((string)@file_get_contents("/proc/$pid/comm")) . ($box ? " (container $box)" : '');
+  }
+  return array_values(array_unique($who));
+}
+
+// After a run: note which program held each file the mover skipped as in use (history/holders.json),
+// so the panel can name it without a check of its own. About a second per file, in the background.
+function mm_record_holders($dir) {
+  if (!$dir) return;
+  $out = [];
+  foreach (array_slice(array_filter(mm_leftovers($dir, mm_index($dir)), fn($f) => $f['result'] === 'skipped'), 0, 30) as $f)
+    $out["{$f['pool']}/{$f['rel']}"] = ['who' => mm_holders_of("/mnt/{$f['pool']}/{$f['rel']}"), 't' => time()];
+  mm_write_json("$dir/holders.json", $out);
+}
+
+// --- fixing files left on the cache because they are also on the array ----------------------------
+// Only when the option is on (fix = yes), never while the mover runs, one job at a time, and only
+// for files the panel shows as "already on the array". Each file is compared again first, and its
+// cache copy is deleted only once the file is known to be safe on the array:
+//   remove     identical copies: both are read and must match byte for byte; then the cache copy goes
+//   replace    the cache copy takes the array copy's place: copied next to it under a hidden name
+//              (keeping owner, permissions and date), checked byte for byte, renamed over it in one
+//              step, and only then deleted from the cache. If anything fails, nothing is changed.
+//   keeparray  the array's copy is kept (you chose it, newer or not): the cache copy is deleted
+// Works until $budget seconds have passed; the page asks again for the rest.
+function mm_same_bytes($a, $b) {
+  exec('cmp -s -- '.escapeshellarg($a).' '.escapeshellarg($b), $o, $rc);
+  return $rc === 0;
+}
+function mm_fix($dir, $op, $keys, $budget = 20) {
+  if (!$dir || !in_array($op, ['remove', 'replace', 'keeparray'], true)) return ['error' => 'Unknown action.'];
+  if (mm_settings()['fix'] !== 'yes') return ['error' => 'Fixing duplicates is turned off in the options.'];
+  if (mm_mover_running()) return ['error' => 'The mover is running: try again when it has finished.'];
+  $lock = fopen(MM_STATE.'/fix.lock', 'c');
+  if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return ['error' => 'Another fix is still working.'];
+  $shown = [];
+  foreach (mm_left_shown($dir, mm_leftovers($dir, mm_index($dir))) as $f) if ($f['result'] === 'exists') $shown["{$f['pool']}/{$f['rel']}"] = $f;
+  $t0 = time();
+  $done = $failed = 0;
+  $lines = $left = [];
+  $log = mm_read_json("$dir/fixes.json", []);
+  foreach (array_values(array_unique(array_filter($keys, 'is_string'))) as $i => $key) {
+    if (time() - $t0 >= $budget) { $left[] = $key; continue; }
+    $f = $shown[$key] ?? null;
+    if (!$f) { $lines[] = "$key: not in the list any more, skipped."; continue; }
+    $res = mm_fix_one($op, $f['pool'], $f['rel']);
+    $lines[] = "{$f['rel']}: {$res[1]}";
+    $res[0] ? $done++ : $failed++;
+    $log[] = ['t' => time(), 'op' => $op, 'pool' => $f['pool'], 'rel' => $f['rel'], 'ok' => $res[0], 'msg' => $res[1]];
+  }
+  mm_write_json("$dir/fixes.json", array_slice($log, -500));
+  mm_compare_leftovers($dir);
+  return ['done' => $done, 'failed' => $failed, 'lines' => $lines, 'remaining' => $left];
+}
+// [ok, what happened] for one file.
+function mm_fix_one($op, $pool, $rel) {
+  $c = mm_compare_one($pool, $rel);
+  if (!$c) return [false, 'no longer on the cache, nothing to do'];
+  $cache = "/mnt/$pool/$rel";
+  $arr = $c['disk'] ? "/mnt/{$c['disk']}/$rel" : null;
+  if (!$arr || $c['verdict'] === 'gone') return [false, 'no copy on the array any more: the next mover run moves it'];
+  if ($op === 'remove') {
+    if ($c['verdict'] !== 'same') return [false, 'the two copies are no longer the same, left as is'];
+    if (!mm_same_bytes($cache, $arr)) return [false, 'same size and date, but the contents differ: left as is'];
+    return @unlink($cache) ? [true, "removed from $pool; the identical copy stays on {$c['disk']}"] : [false, "could not delete it from $pool"];
+  }
+  if ($op === 'keeparray') {
+    // Any two different copies: you chose the array's, even if the cache copy is newer.
+    if ($c['verdict'] === 'same') return [false, 'the copies are identical: use Remove instead'];
+    return @unlink($cache) ? [true, "kept the copy on {$c['disk']}, removed the one on $pool"] : [false, "could not delete it from $pool"];
+  }
+  // replace
+  if ($c['verdict'] === 'same') return [false, 'the copies are identical: use Remove instead'];
+  if ((float)@disk_free_space("/mnt/{$c['disk']}") < $c['cs'] + 64 * 1048576) return [false, "not enough free space on {$c['disk']}"];
+  $tmp = dirname($arr).'/.moverdeck-'.getmypid().'-'.basename($arr);
+  exec('cp --preserve=mode,ownership,timestamps -- '.escapeshellarg($cache).' '.escapeshellarg($tmp).' 2>&1', $o, $rc);
+  if ($rc !== 0 || !mm_same_bytes($cache, $tmp)) { @unlink($tmp); return [false, "copying to {$c['disk']} failed, nothing changed"]; }
+  if (!@rename($tmp, $arr)) { @unlink($tmp); return [false, "could not put the new copy in place on {$c['disk']}, nothing changed"]; }
+  if (!mm_same_bytes($cache, $arr)) return [false, "the copy on {$c['disk']} does not match after the swap: the cache copy is kept"];
+  return @unlink($cache) ? [true, "the newer copy replaced the one on {$c['disk']} and left $pool"] : [true, "the newer copy is now on {$c['disk']}, but the cache copy could not be deleted"];
 }
 
 // --- HTTP ----------------------------------------------------------------------------------
@@ -284,7 +581,25 @@ if (PHP_SAPI !== 'cli' && basename($_SERVER['SCRIPT_FILENAME'] ?? '') === 'histo
   $dir = mm_history_dir();
 
   if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    if (($_POST['action'] ?? '') === 'record') {
+    // Unraid checks csrf_token on every POST.
+    $act = $_POST['action'] ?? '';
+    $keys = json_decode((string)($_POST['keys'] ?? '[]'), true);
+    if (!is_array($keys) || count($keys) > 5000) $keys = [];
+    // "Leave it" (stop mentioning these files) and "Show them again" (forget those choices):
+    // only remembers a choice in appdata, no file is touched.
+    if ($act === 'leave' || $act === 'unleave') {
+      $ok = $dir && ($act === 'unleave' ? mm_write_json("$dir/ignored.json", []) : mm_ignore($dir, $keys));
+      echo json_encode(['ok' => (bool)$ok]);
+      exit;
+    }
+    // Remove or replace files left on the cache because they are also on the array (see mm_fix).
+    // Keys "pool/rel"; checked against what the panel shows.
+    if ($act === 'fix') {
+      set_time_limit(120);
+      echo json_encode(mm_fix($dir, (string)($_POST['op'] ?? ''), $keys), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+      exit;
+    }
+    if ($act === 'record') {
       $trigger = ($_POST['trigger'] ?? '') === 'manual' ? 'manual' : 'page';
       if ($trigger === 'manual') {
         // The Move button: it reaches us at the same moment Unraid starts the mover, usually
@@ -362,7 +677,73 @@ if (PHP_SAPI !== 'cli' && basename($_SERVER['SCRIPT_FILENAME'] ?? '') === 'histo
   }
   usort($pending, fn($a, $b) => $b['bytes'] <=> $a['bytes']);
 
+  // What the runs left on the pools and is still there, with the comparison of each file that
+  // is also on the array (made by the recorder: by size and date, no file read). One missing
+  // (just installed, or new since the last run) is made now, in the background.
+  $left = mm_leftovers($dir, $index);
+  $compared = mm_compared($dir);
+  $compare = false;
+  foreach ($left as &$f) {
+    if ($f['result'] !== 'exists') continue;
+    $rec = $compared["{$f['pool']}/{$f['rel']}"] ?? null;
+    if (mm_compare_valid($rec, $f['pool'], $f['rel'])) $f['cmp'] = $rec;
+    else $compare = true;
+  }
+  unset($f);
+  if ($compare && !mm_mover_running())
+    exec('/usr/bin/php '.escapeshellarg(MM_PLUGIN.'/include/recorder.php').' --compare > /dev/null 2>&1 &');
+  // The panel's list: in-use files only after 3 runs in a row, without the ones the user left on
+  // purpose (counted, so Options can offer to show them again). In-use files carry the program
+  // that held them at the end of the last run (recorded then: history/holders.json).
+  $all = $left;
+  $left = mm_left_shown($dir, $all);
+  $ign = mm_ignored($dir);
+  $onPurpose = count(array_filter($all, fn($f) => isset($ign["file:{$f['pool']}/{$f['rel']}"])))
+             + count(array_filter(array_keys($ign), fn($k) => str_starts_with($k, 'folder:')));
+  $holders = mm_read_json("$dir/holders.json", []);
+  foreach ($left as &$f) if ($f['result'] === 'skipped') $f['who'] = $holders["{$f['pool']}/{$f['rel']}"] ?? null;
+  unset($f);
+
+  // A preview for "Look at it": one copy (side=cache or array) of a file the panel shows as already
+  // on the array. Pictures as themselves; text files (.nfo, subtitles...) as plain text, first 16 KB.
+  // Nothing else is served, and SVG never (it can carry script).
+  if (isset($_GET['preview'])) {
+    $key = (string)$_GET['preview'];
+    $f = null;
+    foreach ($left as $x) if ($x['result'] === 'exists' && "{$x['pool']}/{$x['rel']}" === $key) { $f = $x; break; }
+    $ext = strtolower(pathinfo($f['rel'] ?? '', PATHINFO_EXTENSION));
+    $img = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp'];
+    $txt = ['nfo', 'txt', 'srt', 'sub', 'ass', 'ssa', 'vtt', 'xml', 'json', 'log', 'ini', 'cfg', 'md'];
+    $path = null;
+    if ($f && ($_GET['side'] ?? '') === 'cache') $path = "/mnt/{$f['pool']}/{$f['rel']}";
+    elseif ($f && ($_GET['side'] ?? '') === 'array' && ($disk = mm_array_copy($f['rel']))) $path = "/mnt/$disk/{$f['rel']}";
+    header('X-Content-Type-Options: nosniff');
+    if (!$path || !is_file($path) || (!isset($img[$ext]) && !in_array($ext, $txt, true)) || filesize($path) > 25 * 1048576) {
+      http_response_code(404);
+      header('Content-Type: text/plain; charset=utf-8');
+      echo 'No preview for this file.';
+      exit;
+    }
+    if (isset($img[$ext])) { header('Content-Type: '.$img[$ext]); readfile($path); exit; }
+    header('Content-Type: text/plain; charset=utf-8');
+    echo (string)file_get_contents($path, false, null, 0, 16384);   // shown with textContent: never as HTML
+    exit;
+  }
+
+  // "Check again now" for the in-use files: which programs hold them open right now.
+  if (isset($_GET['holders'])) {
+    $now = [];
+    foreach (array_slice(array_filter($left, fn($f) => $f['result'] === 'skipped'), 0, 30) as $f)
+      $now["{$f['pool']}/{$f['rel']}"] = ['who' => mm_holders_of("/mnt/{$f['pool']}/{$f['rel']}"), 't' => time()];
+    echo json_encode($now, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+  }
+
   $measured = mm_read_json(MM_STATE.'/pools.json', []);
+  // Folders the mover will never move, with their size from the last measure (recorder.php).
+  $never = mm_never_moved($dir);
+  foreach ($never as &$n) $n['bytes'] = $measured['never']["{$n['pool']}/{$n['folder']}"] ?? null;
+  unset($n);
   // The shares' sizes take a few seconds to measure: when the last measure is over 5 minutes
   // old, start a new one in the background and answer with the last one now (the page asks
   // again shortly for the new numbers).
@@ -376,6 +757,12 @@ if (PHP_SAPI !== 'cli' && basename($_SERVER['SCRIPT_FILENAME'] ?? '') === 'histo
     'pending' => array_slice($pending, 0, 5),
     'still' => $still,
     'runs' => $index,
+    'left' => array_slice($left, 0, 2000),           // files the mover left on a pool, still there
+    'leftTotal' => count($left),
+    'comparing' => $compare,                         // a comparison is being made in the background
+    'never' => $never,                               // pool folders the mover will never move (share settings)
+    'onPurpose' => $onPurpose,                       // files and folders the user chose to leave ("Leave it")
+    'fix' => mm_settings()['fix'],                   // show the Remove / Replace buttons
     'days' => mm_settings()['days'],
     'dir' => $dir,
     'recording' => mm_recording(),

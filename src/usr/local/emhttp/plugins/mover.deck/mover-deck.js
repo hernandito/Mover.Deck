@@ -158,7 +158,9 @@
       $('mm-cage-note').innerHTML = (d.running ? 'waiting for the mover to read or write · ' : 'the mover is idle · ') + toggle('show all ' + d.devices.length);
       $('mm-cage').innerHTML = '<div class="mm-pills">' + d.devices.map((r) => {
         const temp = parseInt(r.temp, 10);
-        return `<span class="mm-pill ${r.type === 'Parity' ? 'mm-pill-p' : ''}" title="${esc(r.device)}${isNaN(temp) ? ' · spun down' : ''}"><b>${esc(r.name)}</b>${isNaN(temp) ? '—' : temp + '°'}</span>`;
+        // Each pill sits in a plain block that carries the gap below it as padding: a margin at a
+        // column break can carry over to the top of the next column (Safari), misaligning it.
+        return `<div class="mm-pc"><span class="mm-pill ${r.type === 'Parity' ? 'mm-pill-p' : ''}" title="${esc(r.device)}${isNaN(temp) ? ' · spun down' : ''}"><b>${esc(r.name)}</b>${isNaN(temp) ? '—' : temp + '°'}</span></div>`;
       }).join('') + '</div><div class="mm-foot">— = spun down. While the mover runs, the drives it reads and writes show here with their speed and the file being moved.</div>';
       return;
     }
@@ -345,9 +347,16 @@
         '<small>Off: open it from Settings → Utilities → Mover Deck.</small></span></label>' +
       '<label class="mm-opt"><input type="checkbox" id="mm-o-main"><span>Add a <b>Mover Deck</b> button beside Move on the Main page' +
         '<small>Shown while the array is started.</small></span></label>' +
+      '<label class="mm-opt"><input type="checkbox" id="mm-o-notify"><span>Notify me when a run leaves files on the cache' +
+        '<small>An unRAID notification, only for what is new, not every night for the same files.</small></span></label>' +
+      '<label class="mm-opt"><input type="checkbox" id="mm-o-fix"><span>Fix files left on the cache' +
+        '<small>Shows Remove and Replace for files that are also on the array. Every change asks you first. Off: Mover Deck only reports.</small></span></label>' +
       '<label class="mm-opt mm-opt-days"><span></span><span>Keep the history of mover runs for ' +
         '<select id="mm-o-days"><option value="3">3</option><option value="7">7</option><option value="9">9</option><option value="14">14</option><option value="30">30</option></select> days' +
         '<small id="mm-o-where">Kept in appdata, about 20 KB per run.</small></span></label>' +
+      '<div class="mm-opt mm-opt-left" id="mm-o-left" hidden><span></span><span><span id="mm-o-left-n"></span> ' +
+        '<span class="mm-link" role="button" tabindex="0" id="mm-o-unleave">Show them again</span>' +
+        '<small>Files you chose to leave in "Left on the cache".</small></span></div>' +
       '<div class="mm-opt-msg" id="mm-o-msg" role="status"></div>' +
     '</div>';
   facts.appendChild(wrap);
@@ -358,18 +367,20 @@
   const main = wrap.querySelector('#mm-o-main');
   const msg = wrap.querySelector('#mm-o-msg');
   const days = wrap.querySelector('#mm-o-days');
+  const notify = wrap.querySelector('#mm-o-notify');
+  const fix = wrap.querySelector('#mm-o-fix');
 
   const open = (show) => { pop.hidden = !show; gear.setAttribute('aria-expanded', String(show)); };
   gear.addEventListener('click', () => open(pop.hidden));
   document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) open(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
 
-  const show = (s) => { menu.checked = s.menu !== 'no'; main.checked = s.main === 'yes'; days.value = s.days || '9'; };
+  const show = (s) => { menu.checked = s.menu !== 'no'; main.checked = s.main === 'yes'; days.value = s.days || '9'; notify.checked = s.notify !== 'no'; fix.checked = s.fix === 'yes'; };
   fetch(URL, { cache: 'no-store' }).then((r) => r.json()).then(show).catch(() => { msg.textContent = 'Could not read the options.'; });
 
   async function save(changed) {
     msg.textContent = 'Saving…';
-    const body = new URLSearchParams({ menu: menu.checked ? 'yes' : 'no', main: main.checked ? 'yes' : 'no', days: days.value });
+    const body = new URLSearchParams({ menu: menu.checked ? 'yes' : 'no', main: main.checked ? 'yes' : 'no', days: days.value, notify: notify.checked ? 'yes' : 'no', fix: fix.checked ? 'yes' : 'no' });
     body.append('csrf_token', typeof csrf_token !== 'undefined' ? csrf_token : '');
     try {
       const r = await fetch(URL, { method: 'POST', body });
@@ -390,6 +401,18 @@
   }
   menu.addEventListener('change', () => save('menu'));
   main.addEventListener('change', () => save('main'));
+  notify.addEventListener('change', () => save('notify'));
+  fix.addEventListener('change', () => save('fix').then(() => document.dispatchEvent(new Event('mm:history'))));
+  // Items left on purpose in "Left on the cache" (count from the history panel), and the undo.
+  const leftRow = wrap.querySelector('#mm-o-left');
+  document.addEventListener('mm:onpurpose', (e) => {
+    const n = e.detail || 0;
+    leftRow.hidden = !n;
+    wrap.querySelector('#mm-o-left-n').textContent = n === 1 ? '1 item left on purpose.' : n + ' items left on purpose.';
+  });
+  const unleave = () => { document.dispatchEvent(new Event('mm:unleave')); msg.textContent = 'Shown again.'; };
+  wrap.querySelector('#mm-o-unleave').addEventListener('click', unleave);
+  wrap.querySelector('#mm-o-unleave').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); unleave(); } });
   days.addEventListener('change', () => save('days').then(() => document.dispatchEvent(new Event('mm:history'))));
 })();
 
@@ -466,6 +489,9 @@
   const runsPanel = el('section', 'mm-panel mm-runs');
   row2.append(runsPanel);
   row.after(row2);
+  // "Left on the cache", right under the last run: shown only while something is stuck.
+  const left = el('section', 'mm-panel mm-left');
+  last.after(left);
   const cagePanel = document.getElementById('mm-cage').closest('.mm-panel');
   const queuePanel = document.getElementById('mm-queue').closest('.mm-panel');
   // While the mover runs, the same two columns: Drive cage | Waiting on cache, then
@@ -481,9 +507,39 @@
   const view = el('section', 'mm-runview');
   view.id = 'mm-runview';
   mm.append(view);
-  [thisRun, last, row, row2, runRow1, runRow2, just, view].forEach((p) => { p.hidden = true; });
+
+  // The page redraws its panels every few seconds. So text you select stays selected: a panel is
+  // only redrawn when what it shows has changed, and never while you have text selected in it
+  // (it catches up once the selection is gone).
+  const selectedIn = (node) => {
+    const s = document.getSelection();
+    return !!(s && !s.isCollapsed && s.rangeCount && node.contains(s.getRangeAt(0).commonAncestorContainer));
+  };
+  const keepSelection = (node) => {
+    if (!node) return;
+    let shown = null;                                    // [property, value] last written
+    for (const prop of ['innerHTML', 'textContent']) {
+      const d = Object.getOwnPropertyDescriptor(prop === 'innerHTML' ? Element.prototype : Node.prototype, prop);
+      Object.defineProperty(node, prop, {
+        configurable: true,
+        get() { return d.get.call(node); },
+        set(v) {
+          v = String(v);
+          if (shown && shown[0] === prop && shown[1] === v) return;
+          if (selectedIn(node)) return;
+          shown = [prop, v];
+          d.set.call(node, v);
+        },
+      });
+    }
+  };
+  [thisRun, liveChart, last, week, runsPanel, left, just, why].forEach(keepSelection);
+  ['mm-r-stats', 'mm-cage', 'mm-cage-note', 'mm-queue', 'mm-waiting'].forEach((id) => keepSelection(document.getElementById(id)));
+  [thisRun, last, left, row, row2, runRow1, runRow2, just, view].forEach((p) => { p.hidden = true; });
 
   let runs = [], daysKept = 9, sel = null, cache = {}, mode = null, status = null, live = null, allFiles = false, still = null, pending = [], plan = null, remeasure = null;
+  let leftData = { left: [], comparing: false, onPurpose: 0, fix: 'no' }, leftHas = false, recompare = null;
+  const leftOpen = new Set();                       // the "Left on the cache" groups showing their files
 
   // Running, idle with history, or idle before any run is on record (the original layout).
   function setMode(force) {
@@ -493,6 +549,7 @@
     thisRun.hidden = just.hidden = m !== 'run';
     route.hidden = m === 'idle';
     last.hidden = row.hidden = row2.hidden = m !== 'idle';
+    left.hidden = m !== 'idle' || !leftHas;
     runRow1.hidden = runRow2.hidden = m !== 'run';
     why.hidden = m !== 'idle';        // "why still on the cache" is about the last run: idle only
     // Idle: Last days | Waiting on cache, then Run history | Drive cage.
@@ -695,7 +752,13 @@
       runs.map((r) => {
         const t = r.totals;
         return `<div class="mm-hrow${r.id === (sel || runs[0].id) ? ' mm-sel' : ''}" role="button" tabindex="0" data-select="${esc(r.id)}">` +
-          `<span class="mm-hday">${esc(day(r.start))}<small>${hm(r.start)} · ${esc(TRIGGER_SHORT[r.trigger] || 'other')}${r.recorded === 'log' ? ' · from log' : ''}</small></span>` +
+          `<span class="mm-hday">${esc(day(r.start))}<small>${hm(r.start)} · ${esc(TRIGGER_SHORT[r.trigger] || 'other')}${r.recorded === 'log' ? ' · from log' : ''}</small>` +
+            // What this run left on the cache, if anything.
+            ((t.exists || t.failed || t.skipped) ? '<span class="mm-rtags">' +
+              (t.exists ? `<i class="mm-rt mm-rt-both" title="Already on the array, so left on the cache">${t.exists} on array</i>` : '') +
+              (t.failed ? `<i class="mm-rt mm-rt-fail" title="The mover couldn't move them">${t.failed} failed</i>` : '') +
+              (t.skipped ? `<i class="mm-rt mm-rt-skip" title="In use, so left for the next run">${t.skipped} in use</i>` : '') + '</span>' : '') +
+          '</span>' +
           `<span class="mm-num">${clock(r.end - r.start)}</span>` +
           `<span class="mm-dur"><i style="width:${((r.end - r.start) / longest * 100).toFixed(1)}%"></i></span>` +
           `<span class="mm-num">${t.moved} / ${t.files}</span>` +
@@ -722,7 +785,7 @@
       item('mm-r-exist', 'On both cache and array, so not moved', both + ' files', RESULT.exists[2]) +
       item('mm-r-skip', 'In use when the mover last ran', inUse + ' files', RESULT.skipped[2]) +
       item('mm-r-new', 'New since the last run', fresh + ' files', 'Added to the cache after the last run started; the next run moves them.') + '</div>' + where +
-      `<div class="mm-foot">From the ${esc(day(r.start))} run. A file on both cache and array stays on the cache until one of the two copies is removed.</div>` +
+      `<div class="mm-foot">From the ${esc(day(r.start))} run. A file on both cache and array stays on the cache until one of the two copies is removed. <span class="mm-link" role="button" tabindex="0" data-lguide>Why didn't a file move?</span></div>` +
       renderPlan();
   }
 
@@ -777,6 +840,275 @@
         '</div></div>';
     }
     return html + '</div>';
+  }
+
+  // --- idle: what the mover left on the cache, and why ------------------------------------------
+  // From history.php: the files the recorded runs left on a pool that are still there, each with
+  // the reason from its newest run: already on the array (compared with the array copy after each
+  // run), couldn't be moved (the mover's own message), or in use 3 runs in a row (with the program
+  // that held it); and pool folders the mover will never move (share settings). Files already on
+  // the array can be removed or replaced from here when the option is on (history.php action=fix).
+  // Every action opens one window that says what will happen and asks first; "Leave it" only stops
+  // the mentions.
+  const VERDICT = {
+    same: ['mm-v-same', 'identical', 'Same size and date on the cache and on the array.'],
+    cache: ['mm-v-cache', 'newer on the cache', 'The cache copy was changed after the array copy.'],
+    array: ['mm-v-array', 'newer on the array', 'The array copy was changed after the cache copy.'],
+    differ: ['mm-v-array', 'same date, different size', 'Same modification time, but the sizes differ.'],
+    gone: ['mm-v-gone', 'no longer on the array', 'The array copy is gone, so the next run moves this file.'],
+  };
+  // The mover's own per-file errors that leave a file on the cache, in plain words.
+  const ERROR_HELP = [
+    [/no space/i, 'The array drive the mover picked was full. Free some space on it, or check the share\'s included disks and minimum free space. The next run tries again.'],
+    [/input\/output/i, 'A read or write error. Check the drive\'s health (SMART) and the system log.'],
+    [/read-only/i, 'A drive was read-only, usually after a file system error. Check the array\'s drives.'],
+  ];
+  // Folders the mover will never move: why, in plain words, from the share's settings.
+  const NEVER_WHY = {
+    otherpool: (n) => `The share <b>${esc(n.share)}</b> moves from <b>${esc(n.p1)}</b> to the array, so the mover never looks on <b>${esc(n.pool)}</b>.`,
+    nopool2: (n) => `The share <b>${esc(n.share)}</b> moves to the pool <b>${esc(n.p2)}</b>, which doesn't exist, so the mover skips it.`,
+    case: (n) => `No share is called <b>${esc(n.folder)}</b>, but <b>${esc(n.share)}</b> is: the names differ only in upper/lower case, so the mover never moves this folder.`,
+  };
+  const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many || one + 's'}`;
+  // The folders a group of files is in, biggest first: "Media/Movies/Rose (2026)" (12 files).
+  const folders = (list) => {
+    const by = {};
+    list.forEach((f) => {
+      const p = f.rel.split('/'); p.pop();
+      const k = p.slice(0, 3).join('/') || f.rel;
+      by[k] = (by[k] || 0) + 1;
+    });
+    return Object.entries(by).sort((a, b) => b[1] - a[1]);
+  };
+  const where = (list) => {
+    const fs = folders(list);
+    return '<div class="mm-l-where">' + fs.slice(0, 3).map(([k, n]) => `<div><span title="${esc(k)}">${esc(k)}/</span><span class="mm-num">${n}</span></div>`).join('') +
+      (fs.length > 3 ? `<div class="mm-muted">and ${plural(fs.length - 3, 'more folder')}</div>` : '') + '</div>';
+  };
+  const stamp = (t) => new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const keyOf = (f) => `${f.pool}/${f.rel}`;
+  const nameOf = (f) => f.rel.split('/').pop();
+  const disksOf = (list) => [...new Set(list.map((f) => f.cmp && f.cmp.disk).filter(Boolean))].join(', ') || 'the array';
+  const twoCopies = (f) => {
+    const c = f.cmp;
+    return c ? `${esc(f.pool)} ${size(c.cs)} · ${stamp(c.cm)}${c.disk ? ` | ${esc(c.disk)} ${size(c.as)} · ${stamp(c.am)}` : ''}` : esc(f.pool);
+  };
+  const shareLink = (share) => share ? `<a class="mm-btn" href="/Shares/Share?name=${encodeURIComponent(share)}">${esc(share)} share settings</a>` : '';
+  const fileList = (key, list, line) => leftOpen.has(key)
+    ? '<ul class="mm-l-files">' + list.slice(0, 200).map(line).join('') + (list.length > 200 ? `<li class="mm-muted">… and ${list.length - 200} more</li>` : '') + '</ul>'
+    : '';
+  const toggle = (key, n) => `<span class="mm-link" role="button" tabindex="0" data-left="${esc(key)}">${leftOpen.has(key) ? 'Hide the files' : 'Show the ' + plural(n, 'file')}</span>`;
+  // Each block's footer: Leave on the left, the file list's link on the right.
+  const foot = (leave, link) => `<div class="mm-l-foot">${leave || ''}<span>${link || ''}</span></div>`;
+  let actions = {};                                  // button id -> what its window offers
+  let nextId = 0;
+  // A button's label; a file count at the end ("Replace 7") shows as a round badge.
+  const btnLabel = (label) => esc(label).replace(/ (\d+)$/, ' <span class="mm-btn-n">$1</span>');
+  const actBtn = (spec, label, go) => {
+    const id = 'a' + (nextId++);
+    actions[id] = spec;
+    return `<button type="button" class="mm-btn${go ? ' mm-btn-go' : ''}" data-lact="${id}">${btnLabel(label)}</button>`;
+  };
+  // The "Leave it" window, the same for every block.
+  const leaveSpec = (keys, what) => ({
+    kind: 'confirm', title: `Leave ${what} as ${keys.length === 1 ? 'it is' : 'they are'}?`,
+    body: `<b>Nothing is changed.</b> Mover Deck stops mentioning ${keys.length === 1 ? 'it' : 'them'} here and in notifications.`,
+    small: 'To see them again: the gear at the top, then "Show them again".',
+    ok: keys.length === 1 ? 'Leave it' : 'Leave them', run: { action: 'leave', keys },
+  });
+  // One drive line of the Before/After picture; no date means the copy is gone (crossed out).
+  const drv = (where, f, when) => `<div class="mm-win-drv${when == null ? ' mm-win-gone' : ''}"><em>${esc(where)}</em><span class="mm-win-fn">${esc(nameOf(f))}</span>` +
+    (when == null ? '' : `<span class="mm-win-when">${esc(stamp(when))}</span>`) + '</div>';
+  const leaveBtn = (keys, what) => actBtn(leaveSpec(keys, what), keys.length === 1 ? 'Leave it' : 'Leave them', false);
+  let holdersNow = null;                             // {"pool/rel": {who}} from "Check again now"
+  let checking = false;
+
+  function renderLeft() {
+    const files = leftData.left || [];
+    const never = leftData.never || [];
+    document.dispatchEvent(new CustomEvent('mm:onpurpose', { detail: leftData.onPurpose || 0 }));
+    leftHas = files.length > 0 || never.length > 0;
+    left.hidden = mode !== 'idle' || !leftHas;
+    if (!leftHas) { left.innerHTML = ''; return; }
+    const exists = files.filter((f) => f.result === 'exists');
+    const failed = files.filter((f) => f.result === 'failed');
+    const inUse = files.filter((f) => f.result === 'skipped');
+    const fixOn = leftData.fix === 'yes';
+    const blocks = [];
+    actions = {};
+
+    if (exists.length) {
+      const by = { same: [], cache: [], array: [], gone: [], wait: [] };
+      exists.forEach((f) => { const v = f.cmp ? f.cmp.verdict : 'wait'; by[v === 'differ' ? 'array' : v].push(f); });
+      const opt = (tagCls, tag, text, button) => `<div class="mm-l-opt"><span class="mm-vtag ${tagCls}">${tag}</span><p>${text}</p>${button || ''}</div>`;
+      const listOf = (list) => list.map((f) => ({ name: f.rel, note: size(f.cmp ? f.cmp.cs : null) }));
+      let options = '';
+      if (by.same.length) {
+        const n = by.same.length, d = disksOf(by.same);
+        options += opt('mm-v-same', plural(n, 'identical', 'identical'),
+          `<b>Remove the cache ${n === 1 ? 'copy' : 'copies'}.</b> Both copies are the same; ${esc(d)} keeps its copy.`,
+          fixOn && actBtn({
+            kind: 'confirm', title: `Remove ${plural(n, 'file')} from the cache?`,
+            body: `${n === 1 ? 'This file is' : 'These files are'} identical on the cache and on <b>${esc(d)}</b>. The cache ${n === 1 ? 'copy is' : 'copies are'} deleted; <b>${esc(d)} keeps ${n === 1 ? 'its copy' : 'their copies'}</b>, so nothing is lost.`,
+            files: listOf(by.same),
+            small: `Before deleting, Mover Deck reads both copies once to make sure they really match (${d} spins up briefly).`,
+            ok: 'Remove ' + n, run: { action: 'fix', op: 'remove', keys: by.same.map(keyOf), done: 'Removed from the cache' },
+          }, 'Remove ' + n, true));
+      }
+      if (by.cache.length) {
+        const n = by.cache.length, d = disksOf(by.cache), f0 = by.cache[0];
+        options += opt('mm-v-cache', plural(n, 'newer on the cache', 'newer on the cache'),
+          `<b>Keep the newer ${n === 1 ? 'copy' : 'copies'}.</b> ${n === 1 ? 'It replaces' : 'They replace'} the older ${n === 1 ? 'one' : 'ones'} on ${esc(d)}, then ${n === 1 ? 'leaves' : 'leave'} the cache.`,
+          fixOn && '<span class="mm-l-btns">' + actBtn({
+            kind: 'confirm', title: `Replace ${plural(n, 'older file')} on ${d}?`,
+            body: `The newer ${n === 1 ? 'copy' : 'copies'} on the cache take the place of the older ${n === 1 ? 'one' : 'ones'} on <b>${esc(d)}</b>, then leave the cache. The folder ends up with one, current copy of each file.`,
+            picture: `<div class="mm-win-ba"><div><div class="mm-label">Before</div>${drv('cache', f0, f0.cmp.cm)}${drv(f0.cmp.disk, f0, f0.cmp.am)}</div>` +
+              `<div><div class="mm-label">After</div>${drv('cache', f0, null)}${drv(f0.cmp.disk, f0, f0.cmp.cm)}</div></div>`,
+            files: n > 1 ? listOf(by.cache) : null,
+            warn: `The older versions on ${d} are overwritten and can't be brought back.`,
+            small: 'Each file is checked again first, and its new copy is verified byte for byte before the cache copy is removed. If one can\'t be replaced (disk full, for example), it\'s left exactly as it was and listed.',
+            ok: 'Replace ' + n, run: { action: 'fix', op: 'replace', keys: by.cache.map(keyOf), done: 'Replaced on the array' },
+          }, 'Replace ' + n, true) + actBtn({ kind: 'look', list: by.cache, i: 0 }, 'Look at ' + (n === 1 ? 'it' : 'them'), false) + '</span>');
+      }
+      if (by.array.length) {
+        options += opt('mm-v-array', plural(by.array.length, 'newer on the array', 'newer on the array'),
+          '<b>Unusual, so you decide each one:</b> keep the array\'s copy, or the cache\'s.',
+          fixOn && actBtn({ kind: 'look', list: by.array, i: 0 }, 'Look at ' + (by.array.length === 1 ? 'it' : 'them'), false));
+      }
+      if (by.gone.length) options += opt('mm-v-gone', plural(by.gone.length, 'no longer on the array', 'no longer on the array'), 'The array copy is gone, so the next run moves ' + (by.gone.length === 1 ? 'it' : 'them') + '. Nothing to do.');
+      if (by.wait.length) options += opt('mm-v-gone', plural(by.wait.length, 'being compared…', 'being compared…'), 'Mover Deck is comparing them with the array (size and date only).');
+      blocks.push(`<div class="mm-l-block mm-l-wide"><div class="mm-l-head"><span class="mm-l-n mm-l-both">${exists.length}</span><b>Already on the array</b></div>` +
+        '<p>The same files are also on an array drive, and <b>the mover never overwrites</b>, so it leaves these copies on the cache every run. Usually artwork or .nfo files rewritten by a scraper. Each one was compared with its array copy after the last run (size and date).</p>' +
+        where(exists) + `<div class="mm-l-opts">${options}</div>` +
+        (fixOn ? '' : '<p class="mm-l-hint">To remove or replace these copies from here, turn on <b>Fix files left on the cache</b> in the options (the gear at the top).</p>') +
+        foot(leaveBtn(exists.map((f) => 'file:' + keyOf(f)), exists.length === 1 ? 'this file' : `these ${exists.length} files`), toggle('exists', exists.length)) +
+        fileList('exists', exists, (f) => {
+          const v = f.cmp ? VERDICT[f.cmp.verdict] : null;
+          return `<li><span class="mm-l-fn" title="${esc(f.rel)}">${esc(f.rel)}</span><span class="mm-muted">${twoCopies(f)}</span>` +
+            (v ? `<span class="mm-vtag ${v[0]}">${v[1]}</span>` : '<span class="mm-vtag mm-v-gone">comparing…</span>') + '</li>';
+        }));
+    }
+
+    const byError = {};
+    failed.forEach((f) => { (byError[f.error || 'Unknown error'] = byError[f.error || 'Unknown error'] || []).push(f); });
+    Object.entries(byError).sort((a, b) => b[1].length - a[1].length).forEach(([error, list], i) => {
+      const help = (ERROR_HELP.find(([re]) => re.test(error)) || [null, 'This is the mover\'s own message. The next run tries again.'])[1];
+      blocks.push(`<div class="mm-l-block"><div class="mm-l-head"><span class="mm-l-n mm-l-fail">${list.length}</span><b>Couldn't be moved: ${esc(error.toLowerCase())}</b></div>` +
+        `<p>${esc(help)}</p>` + where(list) +
+        foot(leaveBtn(list.map((f) => 'file:' + keyOf(f)), list.length === 1 ? 'this file' : `these ${list.length} files`), toggle('failed' + i, list.length)) +
+        fileList('failed' + i, list, (f) => `<li><span class="mm-l-fn" title="${esc(f.rel)}">${esc(f.rel)}</span><span class="mm-muted">${esc(f.pool)}</span></li>`));
+    });
+
+    if (inUse.length) {
+      const who = (f) => {
+        const now = holdersNow && holdersNow[keyOf(f)];
+        if (now) return now.who.length ? 'open now in ' + now.who.join(', ') : 'not open right now: the next run should move it';
+        return f.who ? (f.who.who.length ? 'held by ' + f.who.who.join(', ') + ' when the mover last ran' : 'nothing held it when the mover finished') : 'not checked yet';
+      };
+      blocks.push(`<div class="mm-l-block"><div class="mm-l-head"><span class="mm-l-n mm-l-skip">${inUse.length}</span><b>In use, run after run</b></div>` +
+        '<p>A program kept these open each time the mover ran (3 runs in a row or more), so they never reach the array. Close or pause that program before the next run, for example let a download finish or stop seeding it.</p>' +
+        '<ul class="mm-l-files mm-l-who">' + inUse.slice(0, 10).map((f) => `<li><span class="mm-l-fn" title="${esc(f.rel)}">${esc(nameOf(f))}</span><span class="mm-muted">${esc(who(f))} · ${plural(f.streak, 'run')} in a row</span></li>`).join('') +
+          (inUse.length > 10 ? `<li class="mm-muted">… and ${inUse.length - 10} more</li>` : '') + '</ul>' +
+        foot(leaveBtn(inUse.map((f) => 'file:' + keyOf(f)), inUse.length === 1 ? 'this file' : `these ${inUse.length} files`),
+          `<button type="button" class="mm-btn" data-lholders${checking ? ' disabled' : ''}>${checking ? 'Checking…' : 'Check again now'}</button>`));
+    }
+
+    if (never.length) {
+      blocks.push(`<div class="mm-l-block mm-l-wide"><div class="mm-l-head"><span class="mm-l-n mm-l-skip">${never.length}</span><b>Files the mover will never move</b></div>` +
+        '<p>These shares are set to move from a pool to the array, but these files sit where the mover never looks: on another pool, or in a folder whose name differs in upper/lower case. They usually end up here after a share\'s settings changed, or when an app writes straight to <code>/mnt/&lt;pool&gt;/…</code> instead of <code>/mnt/user/…</code>. The mover\'s log never mentions them.</p>' +
+        '<div class="mm-l-opts mm-l-nh">' + never.map((n) => `<div class="mm-l-opt"><div class="mm-l-nh-top"><b class="mm-l-name">${esc(n.folder)}</b> <span class="mm-muted">on ${esc(n.pool)}</span><span class="mm-num">${n.bytes != null ? size(n.bytes) : ''}</span></div>` +
+            `<p>${(NEVER_WHY[n.why] || (() => ''))(n)} Move the files where they belong, or change the share's settings.</p>` +
+            foot(leaveBtn([`folder:${n.pool}/${n.folder}`], `the folder ${n.folder} on ${n.pool}`), shareLink(n.share)) + '</div>').join('') + '</div>');
+    }
+
+    const counts = [];
+    if (files.length) counts.push(plural(files.length, 'file') + ' still on the cache');
+    if (never.length) counts.push(plural(never.length, 'folder') + ' the mover will never move');
+    left.innerHTML = `<h2>Left on the cache <span class="mm-muted">${counts.join(' · ')}</span></h2>` +
+      `<div class="mm-l-grid">${blocks.map((b) => b + '</div>').join('')}</div>`;
+  }
+
+  // --- the window every action opens ------------------------------------------------------------
+  // unRAID pages can't use the browser's own dialogs, so one window inside the page: it says what
+  // will happen (and what can't be undone), then shows the progress and the result.
+  const shade = el('div', 'mm-shade');
+  shade.hidden = true;
+  shade.innerHTML = '<div class="mm-win" role="dialog" aria-modal="true" aria-labelledby="mm-win-h"></div>';
+  mm.append(shade);
+  const win = shade.firstChild;
+  let dlg = null;           // the open window: confirm | look | work | result
+  let lastFocus = null;
+  const IMG = /\.(jpe?g|png|gif|webp|bmp)$/i, TXT = /\.(nfo|txt|srt|sub|ass|ssa|vtt|xml|json|log|ini|cfg|md)$/i;
+  const preview = (f, side) => {
+    const src = URL + '?preview=' + encodeURIComponent(keyOf(f)) + '&side=' + side;
+    if (IMG.test(f.rel)) return `<img class="mm-win-pv" src="${esc(src)}" alt="${side === 'cache' ? 'The cache copy' : 'The array copy'}">`;
+    if (TXT.test(f.rel)) return `<pre class="mm-win-pv mm-win-txt" data-wtext="${esc(src)}">Loading…</pre>`;
+    return '<div class="mm-win-pv mm-win-none">No preview for this kind of file</div>';
+  };
+  // "Why didn't a file move?": the usual reasons, most common first (from what people ask on the forum).
+  const GUIDE = [
+    ['The share isn\'t set to move', 'Shares → the share: <i>Primary storage</i> is the pool, <i>Secondary storage</i> is <i>Array</i>, and the mover action is <i>pool → Array</i>. With no secondary storage, the mover leaves the share alone.'],
+    ['It\'s already on the array', 'The mover never overwrites. If the same file is on both, it stays on the cache; it shows under <i>Left on the cache</i>.'],
+    ['Something had it open', 'A download still seeding, or a container writing to it. The mover skips open files and tries again next run.'],
+    ['An app writes to the pool directly', 'A container mapped to <code>/mnt/cache/…</code> instead of <code>/mnt/user/…</code> can put files in a folder whose name doesn\'t match the share (upper/lower case counts).'],
+    ['A Mover Tuning rule held it back', 'If you use the Mover Tuning plugin, its age, size or "% used" rules can keep files on the cache on purpose.'],
+    ['The mover hasn\'t run yet', 'Files added after a run started wait for the next one. See <i>Next run</i> at the top of this page.'],
+    ['The array drive was full or read-only', 'A full drive, the share\'s split level or minimum free space, or a drive with errors makes the mover fail. It shows under <i>Couldn\'t be moved</i>.'],
+    ['Still stuck?', 'Settings → Scheduler → <i>Mover logging</i> on, run the mover, then read <i>Tools → System Log</i> for lines starting with <code>move:</code>.'],
+  ];
+  const ago = (s) => { s = Math.abs(s); return s < 3600 ? plural(Math.max(1, Math.round(s / 60)), 'minute') : s < 172800 ? plural(Math.round(s / 3600), 'hour') : plural(Math.round(s / 86400), 'day'); };
+  const bigger = (a, b) => a === b ? 'the same size' : `${size(Math.abs(a - b))} ${a > b ? 'bigger' : 'smaller'}`;
+
+  function renderDlg() {
+    shade.hidden = !dlg;
+    if (!dlg) { win.innerHTML = ''; if (lastFocus) lastFocus.focus(); return; }
+    const btns = (...b) => `<div class="mm-win-btns">${b.join('')}</div>`;
+    const b = (attr, label, go) => `<button type="button" class="mm-btn${go ? ' mm-btn-go' : ''}" ${attr}>${btnLabel(label)}</button>`;
+    let h = '';
+    if (dlg.kind === 'confirm') {
+      h = `<h4 id="mm-win-h">${esc(dlg.title)}</h4><p>${dlg.body}</p>` + (dlg.picture || '') +
+        (dlg.files && dlg.files.length ? '<ul class="mm-win-list">' + dlg.files.slice(0, 12).map((f) => `<li><span class="mm-win-fn" title="${esc(f.name)}">${esc(f.name)}</span><span class="mm-muted">${esc(f.note || '')}</span></li>`).join('') +
+          (dlg.files.length > 12 ? `<li class="mm-muted">… and ${dlg.files.length - 12} more</li>` : '') + '</ul>' : '') +
+        (dlg.warn ? `<p class="mm-win-warn">${esc(dlg.warn)}</p>` : '') +
+        (dlg.small ? `<p class="mm-win-small">${esc(dlg.small)}</p>` : '') +
+        btns(b('data-wok', dlg.ok, true), b('data-wclose', 'Cancel'));
+    } else if (dlg.kind === 'work') {
+      h = `<h4 id="mm-win-h">${esc(dlg.title)}</h4><p role="status">Working… ${dlg.done} of ${dlg.total} done.</p>`;
+    } else if (dlg.kind === 'result') {
+      h = `<h4 id="mm-win-h">${esc(dlg.title)}</h4><p class="${dlg.bad ? 'mm-win-warn' : 'mm-win-ok'}" role="status">${esc(dlg.text)}</p>` +
+        ((dlg.lines || []).length ? '<ul class="mm-win-list mm-win-lines">' + dlg.lines.slice(0, 50).map((l) => `<li>${esc(l)}</li>`).join('') + '</ul>' : '') +
+        btns(b('data-wclose', 'Close', true));
+    } else if (dlg.kind === 'look') {
+      const n = dlg.list.length, f = dlg.list[dlg.i], c = f.cmp;
+      const arrayNewer = c.am > c.cm;
+      h = `<div class="mm-win-pager">${n > 1 ? b('data-wprev' + (dlg.i === 0 ? ' disabled' : ''), '‹ Previous') : ''}<span>${dlg.i + 1} of ${n}</span>${n > 1 ? b('data-wnext' + (dlg.i === n - 1 ? ' disabled' : ''), 'Next ›') : ''}</div>` +
+        `<h4 id="mm-win-h" class="mm-win-fn">${esc(nameOf(f))}</h4><p class="mm-win-path mm-muted">${esc(f.rel)}</p>` +
+        (dlg.flash ? `<p class="mm-win-ok" role="status">${esc(dlg.flash)}</p>` : '') +
+        (Math.abs(c.am - c.cm) <= 1
+          ? `<p>Both copies have the same date, but <b>different sizes</b> (${size(c.cs)} on the cache, ${size(c.as)} on the array).</p>`
+          : `<p>The ${arrayNewer ? 'array' : 'cache'} copy is <b>${ago(c.am - c.cm)} newer</b> and <b>${bigger(arrayNewer ? c.as : c.cs, arrayNewer ? c.cs : c.as)}</b>.</p>`) +
+        '<div class="mm-win-pair">' +
+          `<div class="mm-win-copy${arrayNewer ? '' : ' mm-win-newer'}"><b>On the cache</b><span>${size(c.cs)} · changed ${esc(stamp(c.cm))}${arrayNewer ? '' : ' (newer)'}</span>${preview(f, 'cache')}</div>` +
+          `<div class="mm-win-copy${arrayNewer ? ' mm-win-newer' : ''}"><b>On the array · ${esc(c.disk)}</b><span>${size(c.as)} · changed ${esc(stamp(c.am))}${arrayNewer ? ' (newer)' : ''}</span>${preview(f, 'array')}</div>` +
+        '</div>' +
+        (dlg.sub
+          ? `<div class="mm-win-sub"><p>${dlg.sub.text}</p><p class="mm-win-warn">${esc(dlg.sub.warn)}</p>${btns(b('data-wsubok', dlg.sub.ok, true), b('data-wsubno', 'Back'))}</div>`
+          : btns(...(arrayNewer
+              ? [b('data-wkeep="array"', 'Keep the array copy', true), b('data-wkeep="cache"', 'Keep the cache copy')]
+              : [b('data-wkeep="cache"', 'Keep the cache copy', true), b('data-wkeep="array"', 'Keep the array copy')]),
+            b('data-wleave1', 'Leave it'), b('data-wclose', 'Cancel')));
+    } else if (dlg.kind === 'guide') {
+      h = '<h4 id="mm-win-h">Why didn\'t a file move?</h4><p>The mover only moves what a share\'s settings tell it to, and it never overwrites. Check these, most common first:</p>' +
+        '<ol class="mm-win-guide">' + GUIDE.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('') + '</ol>' +
+        btns(b('data-wclose', 'Close', true));
+    }
+    win.innerHTML = h;
+    win.querySelectorAll('[data-wtext]').forEach(async (pre) => {
+      try { const r = await fetch(pre.getAttribute('data-wtext'), { cache: 'no-store' }); pre.textContent = r.ok ? await r.text() : 'No preview for this file.'; }
+      catch (e) { pre.textContent = 'No preview for this file.'; }
+    });
+    const first = win.querySelector('.mm-win-btns button:not([disabled])');
+    if (first) first.focus();
   }
 
   // --- running: this run's totals, its whole graph, and the files it has processed --------------
@@ -899,8 +1231,21 @@
 
   // --- clicks and keys ---------------------------------------------------------------------------
   function act(target) {
-    const b = target.closest('[data-select],[data-open],[data-back],[data-allfiles]');
-    if (!b || !mm.contains(b)) return false;
+    const b = target.closest('[data-select],[data-open],[data-back],[data-allfiles],[data-left],[data-lact],[data-lholders],[data-lguide]');
+    if (!b || !mm.contains(b) || b.disabled || shade.contains(b)) return false;
+    if (b.hasAttribute('data-lguide')) { lastFocus = b; dlg = { kind: 'guide' }; renderDlg(); return true; }
+    if (b.hasAttribute('data-lact')) {
+      const spec = actions[b.getAttribute('data-lact')];
+      if (spec) { lastFocus = b; dlg = { ...spec, list: spec.list ? spec.list.slice() : undefined }; renderDlg(); }
+      return true;
+    }
+    if (b.hasAttribute('data-lholders')) { checkHolders(); return true; }
+    if (b.hasAttribute('data-left')) {
+      const key = b.getAttribute('data-left');
+      if (leftOpen.has(key)) leftOpen.delete(key); else leftOpen.add(key);
+      renderLeft();
+      return true;
+    }
     if (b.hasAttribute('data-back')) close();
     else if (b.hasAttribute('data-open')) open(b.getAttribute('data-open'));
     else if (b.hasAttribute('data-allfiles')) { allFiles = !allFiles; pollLive(true); }
@@ -911,6 +1256,98 @@
     }
     return true;
   }
+
+  // The window's buttons.
+  const closeDlg = () => { if (dlg && dlg.kind === 'work') return; dlg = null; renderDlg(); };
+  shade.addEventListener('click', (e) => {
+    if (e.target === shade) { closeDlg(); return; }
+    const b = e.target.closest('button');
+    if (!b || b.disabled || !dlg) return;
+    if (b.hasAttribute('data-wclose')) closeDlg();
+    else if (b.hasAttribute('data-wok') && dlg.run) runAction(dlg.run, dlg.title);
+    else if (b.hasAttribute('data-wprev')) { dlg.i = Math.max(0, dlg.i - 1); dlg.sub = null; dlg.flash = null; renderDlg(); }
+    else if (b.hasAttribute('data-wnext')) { dlg.i = Math.min(dlg.list.length - 1, dlg.i + 1); dlg.sub = null; dlg.flash = null; renderDlg(); }
+    else if (b.hasAttribute('data-wsubno')) { dlg.sub = null; renderDlg(); }
+    else if (b.hasAttribute('data-wkeep')) {
+      const f = dlg.list[dlg.i], disk = f.cmp.disk, name = esc(nameOf(f));
+      dlg.sub = b.getAttribute('data-wkeep') === 'array'
+        ? { op: 'keeparray', ok: 'Yes, keep the array copy', text: `Delete the cache copy of <b class="mm-win-fn">${name}</b>? The copy on <b>${esc(disk)}</b> stays.`, warn: `The cache copy${f.cmp.cm > f.cmp.am ? ', the newer one,' : ''} is deleted and can't be brought back.` }
+        : { op: 'replace', ok: 'Yes, keep the cache copy', text: `Put the cache copy of <b class="mm-win-fn">${name}</b> in place of the one on <b>${esc(disk)}</b>, then remove it from the cache?`, warn: `The copy on ${disk}${f.cmp.am > f.cmp.cm ? ', the newer one,' : ''} is overwritten and can't be brought back.` };
+      renderDlg();
+    } else if (b.hasAttribute('data-wsubok')) lookAction({ action: 'fix', op: dlg.sub.op });
+    else if (b.hasAttribute('data-wleave1')) lookAction({ action: 'leave' });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) { e.preventDefault(); closeDlg(); } });
+
+  const post = (fields) => {
+    const body = new URLSearchParams(fields);
+    body.append('csrf_token', typeof csrf_token !== 'undefined' ? csrf_token : '');
+    return fetch(URL, { method: 'POST', body });
+  };
+  // Remove or replace: the server works for about 20 s per request and hands back what it didn't
+  // reach, so the page asks again until every file is done. Returns {done, failed, lines, error}.
+  async function fix(op, keys, onProgress) {
+    let done = 0, failed = 0, lines = [], error = '';
+    while (keys.length) {
+      try {
+        const j = await (await post({ action: 'fix', op, keys: JSON.stringify(keys) })).json();
+        if (j.error) { error = j.error; break; }
+        done += j.done || 0; failed += j.failed || 0; lines = lines.concat(j.lines || []);
+        const rest = j.remaining || [];
+        if (rest.length && rest.length >= keys.length) { error = 'It stopped making progress; try again in a moment.'; break; }
+        keys = rest;
+        if (onProgress) onProgress(done + failed);
+      } catch (e) { error = 'The server didn\'t answer: ' + e.message; break; }
+    }
+    return { done, failed, lines, error };
+  }
+  // The window's main button: run it, show the progress, then the result.
+  async function runAction(run, title) {
+    if (run.action === 'leave') {
+      try { await post({ action: 'leave', keys: JSON.stringify(run.keys) }); } catch (e) { /* shown again on the next load */ }
+      dlg = null; renderDlg(); load();
+      return;
+    }
+    dlg = { kind: 'work', title, done: 0, total: run.keys.length };
+    renderDlg();
+    const r = await fix(run.op, run.keys, (n) => { dlg.done = n; renderDlg(); });
+    dlg = { kind: 'result', title: run.done || title, bad: !!r.error || r.failed > 0, lines: r.lines,
+      text: r.error || (r.failed ? `${plural(r.done, 'file')} done; ${r.failed} left exactly as ${r.failed === 1 ? 'it was' : 'they were'} (see why below).` : `Done: ${plural(r.done, 'file')}.`) };
+    renderDlg();
+    load();
+  }
+  // "Look at it": keep one copy, or leave the file; then on to the next one (or the result).
+  async function lookAction(run) {
+    const f = dlg.list[dlg.i], key = keyOf(f);
+    let msg;
+    if (run.action === 'leave') {
+      try { await post({ action: 'leave', keys: JSON.stringify(['file:' + key]) }); msg = `Left ${nameOf(f)} as it is.`; } catch (e) { msg = 'Not saved: ' + e.message; }
+    } else {
+      const r = await fix(run.op, [key]);
+      msg = r.error || (r.lines[0] || '').replace(/^[^:]*: /, nameOf(f) + ': ');
+      if (r.error || r.failed) { dlg.sub = null; dlg.flash = msg; renderDlg(); return; }
+    }
+    dlg.list.splice(dlg.i, 1);
+    load();
+    if (!dlg.list.length) { dlg = { kind: 'result', title: 'All done', text: msg, lines: [] }; renderDlg(); return; }
+    dlg.i = Math.min(dlg.i, dlg.list.length - 1);
+    dlg.sub = null;
+    dlg.flash = msg;
+    renderDlg();
+  }
+  // "Check again now": which programs hold the in-use files open right now.
+  async function checkHolders() {
+    if (checking) return;
+    checking = true;
+    renderLeft();
+    try { holdersNow = await (await fetch(URL + '?holders=1', { cache: 'no-store' })).json(); } catch (e) { holdersNow = null; }
+    checking = false;
+    renderLeft();
+  }
+  document.addEventListener('mm:unleave', async () => {
+    try { await post({ action: 'unleave' }); } catch (e) { /* nothing to undo */ }
+    load();
+  });
   mm.addEventListener('click', (e) => act(e.target));
   mm.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"]') && act(e.target)) e.preventDefault();
@@ -927,6 +1364,9 @@
       still = j.still || null;
       pending = j.pending || [];
       plan = { next: j.next || null, pools: j.pools || [], checkSec: j.checkSec || null };
+      leftData = { left: j.left || [], never: j.never || [], comparing: !!j.comparing, onPurpose: j.onPurpose || 0, fix: j.fix || 'no' };
+      // A comparison is being made in the background (a few seconds): show it when it's done.
+      if (j.comparing && !recompare) recompare = setTimeout(() => { recompare = null; load(); }, 15000);
       // The shares' sizes were measured over 5 minutes ago: the server is measuring them again
       // now, in the background; ask once more when that should be done.
       if (!j.measured || j.measured < Date.now() / 1000 - 300) {
@@ -935,6 +1375,7 @@
       if (!runs.some((r) => r.id === sel)) sel = runs.length ? runs[0].id : null;
       if (changed) { cache = {}; renderLast(); renderWeek(); renderRuns(); }
       renderWhy();
+      renderLeft();
       setMode(changed);
     } catch (e) { /* the history is extra: the live dashboard carries on without it */ }
   }

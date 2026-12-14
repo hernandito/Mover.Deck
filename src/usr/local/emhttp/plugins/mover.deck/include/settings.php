@@ -8,6 +8,9 @@
  *   menu  show the Mover tab in the menu bar (the dashboard is also under Settings → Utilities)
  *   main  add a Mover Deck button beside the Move button on the Main page
  *   days  how many days of mover runs the history keeps (3, 7, 9, 14 or 30; 9 by default)
+ *   notify  an unRAID notification when a run leaves files on the cache (yes by default)
+ *   fix   show the buttons that remove or replace files left on the cache because they are also
+ *         on the array ("Left on the cache"); no by default, so Mover Deck only reports
  *
  * MoverDeck.page (its Cond line) and MoverDeckButton.page read the file directly.
  */
@@ -16,7 +19,7 @@ header('Content-Type: application/json');
 header('Cache-Control: no-store');
 
 const SETTINGS = '/boot/config/plugins/mover.deck/settings.cfg';
-const DEFAULTS = ['menu' => 'yes', 'main' => 'no', 'days' => '9'];
+const DEFAULTS = ['menu' => 'yes', 'main' => 'no', 'days' => '9', 'notify' => 'yes', 'fix' => 'no'];
 const DAYS = ['3', '7', '9', '14', '30'];
 
 $settings = array_merge(DEFAULTS, array_intersect_key(@parse_ini_file(SETTINGS) ?: [], DEFAULTS));

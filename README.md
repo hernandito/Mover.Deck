@@ -54,10 +54,27 @@ The mover usually runs in the middle of the night, and unRAID shows little more 
 - The **next scheduled run**, with an estimate of how long it will take.
 - Each pool's space: what stays there for good (shares set to stay on it), what is waiting, other files, and free space.
 
+### Left on the cache: "why didn't this move?"
+Shown only while the mover has left files on a cache pool, with the reason in plain words. These are the real reasons a file stays on the cache; the mover runs as root, so file permissions never stop it.
+- **Already on the array.** The mover never overwrites, so a file that exists on both stays on the cache every run (often artwork or .nfo files rewritten by a scraper). After each run Mover Deck compares each one with its array copy, by size and date: **identical**, **newer on the cache** or **newer on the array**.
+  - With **Fix files left on the cache** on (Options, off by default): **Remove** identical copies (both are read and must match byte for byte), **Replace** older array copies with the newer cache copy (copied, checked byte for byte, swapped in, and only then removed from the cache), or **Look at them** to compare the two copies side by side (pictures and text files are previewed) and keep either one, file by file. Every action opens a window that says what will happen and what can't be undone, and nothing runs while the mover does.
+- **In use, run after run**: files a program kept open 3 runs in a row (a torrent seeding from the cache, for example), with the program or container that held them, and **Check again now**.
+- **Couldn't be moved**: the mover's own reason, such as no space left on the array drive.
+- **Files the mover will never move**: for shares set to move from a pool to the array, files sitting where the mover never looks (on another pool, or in a folder whose name differs only in upper/lower case).
+- **Why didn't a file move?** A short checklist of the usual reasons (share settings, open files, apps writing to `/mnt/cache` directly, Mover Tuning rules, full drives), linked from the files waiting on the cache.
+- **Leave it** stops mentioning a file without touching it. Run history tags each run that left files behind, and an optional **unRAID notification** tells you when something new is left.
+
+<p align="center">
+  <img src="screenshots/screenshot-left.png" alt="Left on the cache: files already on the array with Remove, Replace and Look at them, and folders the mover will never move" width="900">
+  <br><sub>Left on the cache (the folders the mover will never move are examples)</sub>
+</p>
+
 ### Options
 - **Hide the Mover tab** from the menu bar. Mover Deck stays under **Settings → Utilities → Mover Deck**.
 - **A Mover Deck button beside Move** on the Main page.
 - **How long to keep the history.**
+- **Notify me** when a run leaves something new on the cache.
+- **Fix files left on the cache**: shows Remove and Replace for files that are also on the array (off by default).
 
 <p align="center">
   <img src="screenshots/screenshot-main.png" alt="The Mover Deck button beside Move in the Array Operation section of unRAID's Main page" width="700">
@@ -65,7 +82,7 @@ The mover usually runs in the middle of the night, and unRAID shows little more 
 </p>
 
 ### Light on the server
-While the mover is idle the page checks every 10 seconds and skips the expensive checks that only matter during a run. Mover Deck only ever reads what the mover does: it never starts, stops or changes it.
+While the mover is idle the page checks every 10 seconds and skips the expensive checks that only matter during a run. Mover Deck only ever reads what the mover does: it never starts, stops or changes it. It changes files only when you use **Fix files left on the cache** (off by default), and only after you confirm.
 
 <p align="center">
   <img src="screenshots/screenshot-live.png" alt="Mover Deck while the mover runs: This run, Moving now, the speed graph, Just moved and Next up" width="900">

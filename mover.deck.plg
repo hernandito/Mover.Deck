@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.13b">
+<!ENTITY version   "2026.12.13c">
 <!ENTITY md5       "cf797026a2aa60089fc0f6dec5c3064e">
 <!ENTITY sha256    "4a34349edd5bcadc777ec7d7f7d695741a657e041a1318ee38d7803a37eb23b0">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,6 +28,20 @@
         support="https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/">
 
 <CHANGES>
+###2026.12.13c
+- New: "Left on the cache", under Last run. It appears only while the mover has left files on a cache pool, and says why in plain words.
+- Already on the array: the mover never overwrites, so a file that is on both stays on the cache every run (often artwork or .nfo files rewritten by a scraper). After each run each one is compared with its array copy, by size and date: identical, newer on the cache, or newer on the array.
+- New option, off by default: "Fix files left on the cache". It adds Remove (identical copies: both are read and must match byte for byte), Replace (the newer cache copy takes the array copy's place: copied next to it, checked byte for byte, swapped in, and only then removed from the cache) and Look at them (both copies side by side, pictures and text previewed; keep either one, file by file). Every action asks first, says what can't be undone, and is refused while the mover runs.
+- In use, run after run: files a program kept open 3 runs in a row, with the program or container that held them when the run ended, and "Check again now".
+- Couldn't be moved: the mover's own reason (such as no space left on the array drive) in plain words.
+- "Leave it" stops mentioning a file (here and in notifications) without touching it; Options has "Show them again".
+- Files the mover will never move: only for shares set to move from a pool to the array, when some of their files sit where the mover never looks (another pool, or a folder whose name differs in upper/lower case).
+- New: "Why didn't a file move?", a short checklist of the usual reasons, linked from the files waiting on the cache.
+- Text you select on the page stays selected: panels no longer redraw underneath it.
+- Every action opens a window that says what will happen first; file names in it are highlighted. Buttons look the same throughout the page.
+- Run history tags each run that left files behind (on array, failed, in use).
+- New option: an unRAID notification when a run leaves something new on the cache (on by default). Only what is new, so the same files don't bring a notice every night.
+
 ###2026.12.13b
 - Fixed: on a fresh install, mover runs were not recorded until the next reboot. unRAID only schedules a plugin's jobs once the plugin is fully installed, so Mover Deck now sets up its recorder just after that, and repairs the schedule itself if the recorder is ever missing from it.
 - Fixed: rebuilding missed runs from the mover's log (which can take a few minutes) could replace a run that had been recorded in the meantime, losing its speed graph. It now checks again just before saving and never replaces a recorded run.

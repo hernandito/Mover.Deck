@@ -127,10 +127,20 @@
 #mm .mm-gear, #mm .mm-btn, #mm .mm-link { all: unset; box-sizing: border-box; cursor: pointer; }
 #mm .mm-gear:focus-visible, #mm .mm-btn:focus-visible, #mm .mm-link:focus-visible,
 #mm .mm-hrow:focus-visible, #mm .mm-bar:focus-visible { outline: 2px solid var(--mm-accent); outline-offset: 2px; }
-#mm .mm-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--mm-line); border-radius: 7px; background: var(--mm-panel); color: var(--mm-ink); font: 600 13px/1.2 system-ui, sans-serif; }
-#mm .mm-btn:hover { border-color: var(--mm-accent); color: var(--mm-accent); }
-#mm .mm-btn.mm-btn-go { background: var(--mm-accent); border-color: var(--mm-accent); color: #fff; }
-#mm .mm-btn.mm-btn-go:hover { background: color-mix(in srgb, var(--mm-accent) 85%, #000); color: #fff; }
+/* Real <button>s also get unRAID's (and sometimes other plugins') button styling, which can win
+   over the rules above on some pages, so the look that matters is forced here. */
+#mm .mm-btn { display: inline-flex !important; align-items: center; gap: 6px; margin: 0 !important; min-width: 0 !important; height: auto !important;
+  padding: 7px 14px !important; border: 1px solid var(--mm-line) !important; border-radius: 7px !important; box-shadow: none !important;
+  background: var(--mm-panel) !important; background-size: auto !important; color: var(--mm-ink) !important;
+  font: 600 13px/1.2 system-ui, sans-serif !important; letter-spacing: normal !important; text-transform: none !important; white-space: nowrap; -webkit-appearance: none !important; appearance: none !important; }
+#mm .mm-btn[disabled] { opacity: .45; cursor: default; pointer-events: none; }
+/* the file count inside a button: a dark round badge */
+#mm .mm-btn .mm-btn-n { display: inline-block !important; min-width: 20px; height: 20px; padding: 0 6px !important; margin: -2px -5px -2px 0 !important; box-sizing: border-box;
+  border-radius: 999px !important; background: #3a3633 !important; color: #ffb47e !important; -webkit-text-fill-color: #ffb47e;
+  font: 700 11.5px/20px system-ui, sans-serif !important; text-align: center; font-variant-numeric: tabular-nums; visibility: visible !important; opacity: 1 !important; }
+#mm .mm-btn:hover { border-color: var(--mm-accent) !important; color: var(--mm-accent) !important; background: var(--mm-panel) !important; }
+#mm .mm-btn.mm-btn-go { background: var(--mm-accent) !important; border-color: var(--mm-accent) !important; color: #fff !important; }
+#mm .mm-btn.mm-btn-go:hover { background: color-mix(in srgb, var(--mm-accent) 85%, #000) !important; color: #fff !important; }
 #mm .mm-link { color: var(--mm-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--mm-accent) 40%, transparent); }
 
 /* options */
@@ -219,7 +229,8 @@ div.title:first-of-type { margin-bottom: 1px; }
 /* Pills in columns, filled top to bottom then the next column; as many columns as fit the
    panel's width, so they reflow when the browser is resized. All the same width. */
 #mm .mm-pills { columns: 150px; column-gap: 6px; }
-#mm .mm-pill { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; width: 100%; box-sizing: border-box; margin-bottom: 6px; break-inside: avoid; padding: 4px 8px; border: 1px solid var(--mm-line); border-radius: 6px; background: var(--mm-bg); font: 12px var(--mm-mono); }
+#mm .mm-pc { display: block; padding-bottom: 6px; break-inside: avoid; -webkit-column-break-inside: avoid; }
+#mm .mm-pill { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; width: 100%; box-sizing: border-box; margin: 0; padding: 4px 8px; border: 1px solid var(--mm-line); border-radius: 6px; background: var(--mm-bg); font: 12px var(--mm-mono); }
 #mm .mm-pill b { font: 600 13px var(--mm-display); letter-spacing: .03em; }
 #mm .mm-pill-p b { color: var(--mm-accent); }
 #mm .mm-main.mm-solo { grid-template-columns: minmax(0, 1fr); }
@@ -347,3 +358,111 @@ div.title:first-of-type { margin-bottom: 1px; }
   #mm .mm-chip.mm-on::before { animation: none; }
   #mm .mm-truck, #mm .mm-done, #mm .mm-rw .mm-t i, #mm .mm-mem .mm-meter i { transition: none; }
 }
+
+/* Left on the cache: what the mover left behind and why (idle, under Last run, only while something is stuck) */
+#mm .mm-l-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+#mm .mm-l-block { border: 1px solid var(--mm-line); border-radius: 8px; padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+#mm .mm-l-wide { grid-column: 1 / -1; }
+#mm .mm-l-block p { margin: 0; color: var(--mm-muted); font-size: 13px; line-height: 1.45; }
+#mm .mm-l-block p b { color: var(--mm-ink); font-weight: 600; }
+#mm .mm-l-block code { font: 12px var(--mm-mono); }
+#mm .mm-l-head { display: flex; align-items: baseline; gap: 10px; }
+#mm .mm-l-head b { font: 600 16px/1.2 var(--mm-display); letter-spacing: .02em; }
+#mm .mm-l-n { font: 700 20px/1 var(--mm-mono); font-variant-numeric: tabular-nums; }
+#mm .mm-l-both { color: #5b8bd0; } #mm .mm-l-fail { color: var(--mm-write); } #mm .mm-l-skip { color: var(--mm-warn); }
+/* the folders the files are in, each with its file count right after the name */
+#mm .mm-l-where { font: 600 13px/1.65 system-ui, sans-serif; color: #2f6fc9; padding: 5px 15px;
+  border-top: 1px solid color-mix(in srgb, var(--mm-ink) 14%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--mm-ink) 14%, transparent); }
+#mm.mm-dark .mm-l-where { color: #8fb3e8; }
+#mm .mm-l-where div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#mm .mm-l-where span:last-child { flex: none; min-width: 18px; padding: 0 6px; border-radius: 999px; text-align: center; font: 600 11.5px/18px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; color: var(--mm-muted); background: var(--mm-track); }
+#mm .mm-l-where span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* the options of "Already on the array": one card per comparison result, its button at the bottom */
+/* up to 3 cards a row, all the same width in every block (so the rows line up), 230px at least */
+#mm .mm-l-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(230px, calc((100% - 16px) / 3)), 1fr)); gap: 8px; }
+#mm .mm-l-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border: 1px solid var(--mm-line); border-radius: 8px; background: var(--mm-bg); min-width: 0; }
+#mm .mm-l-opt > .mm-btn, #mm .mm-l-btns { margin-top: auto !important; }
+#mm .mm-l-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+#mm .mm-l-hint { font-size: 12.5px; }
+/* every block ends the same way: Leave on the left, the file list (or another link) on the right */
+#mm .mm-l-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+#mm .mm-l-foot > span { display: flex; gap: 8px; align-items: center; }
+#mm .mm-l-foot .mm-link { font-size: 12.5px; }
+/* the file lists */
+#mm .mm-l-files { margin: 0; padding: 0; list-style: none; font: 12px/1.5 var(--mm-mono); max-height: 320px; overflow: auto; border-top: 1px solid var(--mm-line); }
+#mm .mm-l-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--mm-line); }
+#mm .mm-l-files li > .mm-muted { grid-column: 1; font-size: 11px; }
+#mm .mm-l-files li > .mm-vtag { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+#mm .mm-l-who { max-height: none; }
+#mm .mm-l-who li { grid-template-columns: minmax(0, 1fr); }
+#mm .mm-l-fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* file and folder names in the lists: blue, like the names in the windows */
+#mm .mm-l-fn, #mm .mm-l-nh-top b.mm-l-name { color: #2f6fc9; font-weight: 600; }
+#mm.mm-dark .mm-l-fn, #mm.mm-dark .mm-l-nh-top b.mm-l-name { color: #8fb3e8; }
+#mm .mm-vtag { display: inline-block; padding: 1px 8px; border-radius: 999px; font: 600 11.5px/1.7 system-ui, sans-serif; white-space: nowrap; }
+#mm .mm-v-same { background: color-mix(in srgb, var(--mm-read) 16%, var(--mm-panel)); color: var(--mm-read); border: 1px solid color-mix(in srgb, var(--mm-read) 55%, transparent); }
+#mm .mm-v-cache { background: color-mix(in srgb, #5b8bd0 18%, var(--mm-panel)); color: #3f73bd; border: 1px solid color-mix(in srgb, #5b8bd0 55%, transparent); }
+#mm.mm-dark .mm-v-cache { color: #8fb3e8; }
+#mm .mm-v-array { background: color-mix(in srgb, var(--mm-write) 16%, var(--mm-panel)); color: var(--mm-write); border: 1px solid color-mix(in srgb, var(--mm-write) 55%, transparent); }
+#mm .mm-v-gone { background: var(--mm-track); color: var(--mm-muted); }
+/* folders the mover will never move */
+/* one card per folder, side by side like the options above; same width, same height */
+#mm .mm-l-nh .mm-l-opt { gap: 8px; }
+#mm .mm-l-nh .mm-l-foot { align-self: stretch; }
+#mm .mm-l-nh-top { display: flex; gap: 8px; align-items: baseline; align-self: stretch; min-width: 0; }
+#mm .mm-l-nh-top b { font: 600 15px/1.2 var(--mm-display); }
+#mm .mm-l-nh-top .mm-num { margin-left: auto; font-size: 12px; color: var(--mm-muted); }
+/* Run history: what each run left on the cache */
+#mm .mm-rtags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+#mm .mm-rt { font: 600 10.5px/1.6 system-ui, sans-serif; font-style: normal; letter-spacing: 0; padding: 0 6px; border-radius: 999px; white-space: nowrap; }
+#mm .mm-rt-both { background: color-mix(in srgb, #5b8bd0 18%, var(--mm-panel)); color: #3f73bd; }
+#mm.mm-dark .mm-rt-both { color: #8fb3e8; }
+#mm .mm-rt-fail { background: color-mix(in srgb, var(--mm-write) 16%, var(--mm-panel)); color: var(--mm-write); }
+#mm .mm-rt-skip { background: color-mix(in srgb, var(--mm-warn) 18%, var(--mm-panel)); color: var(--mm-warn); }
+
+/* The window every action in "Left on the cache" opens */
+#mm .mm-shade { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgb(20 18 16 / .5); }
+#mm .mm-shade[hidden] { display: none; }
+#mm .mm-win { width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px 22px; border-radius: 10px; background: var(--mm-panel); color: var(--mm-ink); border: 1px solid var(--mm-line); box-shadow: 0 18px 44px rgb(0 0 0 / .32); font-size: 14px; line-height: 1.5; }
+#mm .mm-win h4 { margin: 0 0 8px; font: 700 21px/1.2 var(--mm-display); letter-spacing: .01em; overflow-wrap: anywhere; }
+#mm .mm-win p { margin: 0 0 10px; }
+#mm .mm-win b { font-weight: 600; }
+#mm .mm-win-path { font: 12px var(--mm-mono); overflow-wrap: anywhere; margin-top: -4px; }
+#mm .mm-win-warn { color: var(--mm-write); font-weight: 600; }
+#mm .mm-win-ok { color: var(--mm-read); font-weight: 600; }
+#mm .mm-win-small { color: var(--mm-muted); font-size: 12.5px; }
+#mm .mm-win-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#mm .mm-win-list { margin: 0 0 10px; padding: 0; list-style: none; font: 12.5px/1.8 var(--mm-mono); max-height: 220px; overflow: auto; }
+#mm .mm-win-list li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--mm-line); min-width: 0; }
+#mm .mm-win-list li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#mm .mm-win-lines li { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding: 3px 0; }
+#mm .mm-win-ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 10px; }
+#mm .mm-win-ba > div { border: 1px dashed var(--mm-line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+#mm .mm-win-drv { display: flex; gap: 8px; align-items: center; font: 12.5px/1.9 var(--mm-mono); min-width: 0; white-space: nowrap; }
+#mm .mm-win-drv .mm-win-fn { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#mm .mm-win-when { flex: none; margin-left: auto; color: var(--mm-muted); font-size: 11.5px; }
+#mm .mm-win-drv em { flex: none; font: 600 11px/1 var(--mm-display); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 3px 6px; border-radius: 4px; background: var(--mm-track); color: var(--mm-muted); min-width: 46px; text-align: center; }
+#mm .mm-win-gone .mm-win-fn { text-decoration: line-through; }
+#mm .mm-win-pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: -4px 0 6px; color: var(--mm-muted); font: 12px var(--mm-mono); }
+/* file names in the windows: blue so they stand out from the text around them */
+#mm .mm-win .mm-win-fn { color: #2f6fc9; font-weight: 600; }
+#mm.mm-dark .mm-win .mm-win-fn { color: #8fb3e8; }
+#mm .mm-win .mm-win-gone .mm-win-fn { color: var(--mm-muted); }
+/* "Why didn't a file move?" */
+#mm .mm-win-guide { margin: 0 0 4px; padding-left: 22px; }
+#mm .mm-win-guide li { margin: 0 0 9px; }
+#mm .mm-win-guide li b { display: block; }
+#mm .mm-win-guide li span { color: var(--mm-muted); font-size: 13px; }
+#mm .mm-win-guide code { font: 12px var(--mm-mono); }
+#mm .mm-win-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 6px; }
+#mm .mm-win-copy { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--mm-line); border-radius: 8px; min-width: 0; font-size: 13px; }
+#mm .mm-win-copy > span { color: var(--mm-muted); font-size: 12.5px; }
+#mm .mm-win-newer { border-color: #5b8bd0; box-shadow: 0 0 0 1px #5b8bd0 inset; }
+#mm .mm-win-pv { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 10; object-fit: contain; margin-top: 6px; border-radius: 5px; background: var(--mm-bg); }
+#mm .mm-win-txt { aspect-ratio: auto; height: 150px; overflow: auto; margin-bottom: 0; padding: 6px 8px; font: 11.5px/1.45 var(--mm-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mm-ink); border: 1px solid var(--mm-line); }
+#mm .mm-win-none { display: grid; place-items: center; aspect-ratio: auto; height: 70px; color: var(--mm-muted); font-size: 12px; }
+#mm .mm-win-sub { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--mm-accent); background: var(--mm-accent-soft); }
+#mm .mm-win-sub p { margin-bottom: 6px; }
+#mm .mm-win-sub .mm-win-btns { margin-top: 8px; }
+@media (max-width: 560px) { #mm .mm-win-pair, #mm .mm-win-ba { grid-template-columns: minmax(0, 1fr); } }
