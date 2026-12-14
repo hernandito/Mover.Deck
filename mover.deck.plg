@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.13c">
+<!ENTITY version   "2026.12.14">
 <!ENTITY md5       "0db11ee3d0f06c2ab431ba3d8387edae">
 <!ENTITY sha256    "094a8e48274211415ad955db97a3e7003331341ab3ae0e202088692477e7d998">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,6 +28,9 @@
         support="https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/">
 
 <CHANGES>
+###2026.12.14
+- New: "Do the same for all files" in Look at them. Tick it and Keep the array copy, Keep the cache copy or Leave it applies to every file in the window at once, after one confirmation, instead of one file at a time.
+- Fix: dark themes: readable result badges and orange buttons (dark text, as Unraid's own theme colour), a darker outline on the Run history bars, and the files-per-second caption in the line's green. Thanks to luuvasara.
 ###2026.12.13c
 - New: "Left on the cache", under Last run. It appears only while the mover has left files on a cache pool, and says why in plain words.
 - Already on the array: the mover never overwrites, so a file that is on both stays on the cache every run (often artwork or .nfo files rewritten by a scraper). After each run each one is compared with its array copy, by size and date: identical, newer on the cache, or newer on the array.

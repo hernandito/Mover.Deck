@@ -1064,6 +1064,16 @@
     if (!dlg) { win.innerHTML = ''; if (lastFocus) lastFocus.focus(); return; }
     const btns = (...b) => `<div class="mm-win-btns">${b.join('')}</div>`;
     const b = (attr, label, go) => `<button type="button" class="mm-btn${go ? ' mm-btn-go' : ''}" ${attr}>${btnLabel(label)}</button>`;
+    // Look at them: keep one copy, or leave the file. With "Do the same for all" ticked, each button
+    // acts on every file in the window; the orange one is then the side that is newer for most of them.
+    const lookButtons = (n, arrayNewer) => {
+      const all = dlg.all && n > 1;
+      const arrayFirst = all ? dlg.list.filter((f) => f.cmp.am > f.cmp.cm).length * 2 >= n : arrayNewer;
+      const keepA = b('data-wkeep="array"', all ? `Keep all array copies` : 'Keep the array copy', arrayFirst);
+      const keepC = b('data-wkeep="cache"', all ? `Keep all cache copies` : 'Keep the cache copy', !arrayFirst);
+      return btns(...(arrayFirst ? [keepA, keepC] : [keepC, keepA]), b('data-wleave1', all ? 'Leave them' : 'Leave it'), b('data-wclose', 'Cancel')) +
+        (n > 1 ? `<label class="mm-win-all"><input type="checkbox" data-wall${dlg.all ? ' checked' : ''}> Do the same for all ${n} files</label>` : '');
+    };
     let h = '';
     if (dlg.kind === 'confirm') {
       h = `<h4 id="mm-win-h">${esc(dlg.title)}</h4><p>${dlg.body}</p>` + (dlg.picture || '') +
@@ -1093,10 +1103,7 @@
         '</div>' +
         (dlg.sub
           ? `<div class="mm-win-sub"><p>${dlg.sub.text}</p><p class="mm-win-warn">${esc(dlg.sub.warn)}</p>${btns(b('data-wsubok', dlg.sub.ok, true), b('data-wsubno', 'Back'))}</div>`
-          : btns(...(arrayNewer
-              ? [b('data-wkeep="array"', 'Keep the array copy', true), b('data-wkeep="cache"', 'Keep the cache copy')]
-              : [b('data-wkeep="cache"', 'Keep the cache copy', true), b('data-wkeep="array"', 'Keep the array copy')]),
-            b('data-wleave1', 'Leave it'), b('data-wclose', 'Cancel')));
+          : lookButtons(n, arrayNewer));
     } else if (dlg.kind === 'guide') {
       h = '<h4 id="mm-win-h">Why didn\'t a file move?</h4><p>The mover only moves what a share\'s settings tell it to, and it never overwrites. Check these, most common first:</p>' +
         '<ol class="mm-win-guide">' + GUIDE.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('') + '</ol>' +
@@ -1268,14 +1275,34 @@
     else if (b.hasAttribute('data-wprev')) { dlg.i = Math.max(0, dlg.i - 1); dlg.sub = null; dlg.flash = null; renderDlg(); }
     else if (b.hasAttribute('data-wnext')) { dlg.i = Math.min(dlg.list.length - 1, dlg.i + 1); dlg.sub = null; dlg.flash = null; renderDlg(); }
     else if (b.hasAttribute('data-wsubno')) { dlg.sub = null; renderDlg(); }
-    else if (b.hasAttribute('data-wkeep')) {
+    else if (b.hasAttribute('data-wkeep') && dlg.all && dlg.list.length > 1) {
+      const n = dlg.list.length, d = esc(disksOf(dlg.list));
+      const cacheNewer = dlg.list.filter((f) => f.cmp.cm > f.cmp.am).length, arrayNewer = dlg.list.filter((f) => f.cmp.am > f.cmp.cm).length;
+      const some = (k) => k === n ? ' (all of them the newer ones)' : k ? ` (${k} of them the newer ${k === 1 ? 'one' : 'ones'})` : '';
+      dlg.sub = b.getAttribute('data-wkeep') === 'array'
+        ? { op: 'keeparray', all: true, done: 'Kept the array copies', ok: `Yes, keep all ${n} array copies`, text: `Delete the cache copies of all ${n} files? Their copies on <b>${d}</b> stay.`, warn: `The cache copies${some(cacheNewer)} are deleted and can't be brought back.` }
+        : { op: 'replace', all: true, done: 'Kept the cache copies', ok: `Yes, keep all ${n} cache copies`, text: `Put the cache copies of all ${n} files in place of the ones on <b>${d}</b>, then remove them from the cache?`, warn: `The copies on ${disksOf(dlg.list)}${some(arrayNewer)} are overwritten and can't be brought back.` };
+      renderDlg();
+    } else if (b.hasAttribute('data-wkeep')) {
       const f = dlg.list[dlg.i], disk = f.cmp.disk, name = esc(nameOf(f));
       dlg.sub = b.getAttribute('data-wkeep') === 'array'
         ? { op: 'keeparray', ok: 'Yes, keep the array copy', text: `Delete the cache copy of <b class="mm-win-fn">${name}</b>? The copy on <b>${esc(disk)}</b> stays.`, warn: `The cache copy${f.cmp.cm > f.cmp.am ? ', the newer one,' : ''} is deleted and can't be brought back.` }
         : { op: 'replace', ok: 'Yes, keep the cache copy', text: `Put the cache copy of <b class="mm-win-fn">${name}</b> in place of the one on <b>${esc(disk)}</b>, then remove it from the cache?`, warn: `The copy on ${disk}${f.cmp.am > f.cmp.cm ? ', the newer one,' : ''} is overwritten and can't be brought back.` };
       renderDlg();
+    } else if (b.hasAttribute('data-wsubok') && dlg.sub.all) {
+      runAction({ action: 'fix', op: dlg.sub.op, keys: dlg.list.map(keyOf), done: dlg.sub.done }, dlg.sub.op === 'keeparray' ? 'Keeping the array copies' : 'Keeping the cache copies');
     } else if (b.hasAttribute('data-wsubok')) lookAction({ action: 'fix', op: dlg.sub.op });
+    else if (b.hasAttribute('data-wleave1') && dlg.all && dlg.list.length > 1) runAction({ action: 'leave', keys: dlg.list.map((f) => 'file:' + keyOf(f)) });
     else if (b.hasAttribute('data-wleave1')) lookAction({ action: 'leave' });
+  });
+  // "Do the same for all": switches the buttons (and drops a half-made choice).
+  shade.addEventListener('change', (e) => {
+    if (!e.target.matches('[data-wall]') || !dlg) return;
+    dlg.all = e.target.checked;
+    dlg.sub = null;
+    renderDlg();
+    const box = win.querySelector('[data-wall]');
+    if (box) box.focus();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) { e.preventDefault(); closeDlg(); } });
 
