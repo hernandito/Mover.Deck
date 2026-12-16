@@ -565,12 +565,32 @@ function mm_fix_one($op, $pool, $rel) {
   // replace
   if ($c['verdict'] === 'same') return [false, 'the copies are identical: use Remove instead'];
   if ((float)@disk_free_space("/mnt/{$c['disk']}") < $c['cs'] + 64 * 1048576) return [false, "not enough free space on {$c['disk']}"];
-  $tmp = dirname($arr).'/.moverdeck-'.getmypid().'-'.basename($arr);
-  exec('cp --preserve=mode,ownership,timestamps -- '.escapeshellarg($cache).' '.escapeshellarg($tmp).' 2>&1', $o, $rc);
-  if ($rc !== 0 || !mm_same_bytes($cache, $tmp)) { @unlink($tmp); return [false, "copying to {$c['disk']} failed, nothing changed"]; }
-  if (!@rename($tmp, $arr)) { @unlink($tmp); return [false, "could not put the new copy in place on {$c['disk']}, nothing changed"]; }
-  if (!mm_same_bytes($cache, $arr)) return [false, "the copy on {$c['disk']} does not match after the swap: the cache copy is kept"];
-  return @unlink($cache) ? [true, "the newer copy replaced the one on {$c['disk']} and left $pool"] : [true, "the newer copy is now on {$c['disk']}, but the cache copy could not be deleted"];
+  // Keep staging out of the share's writable directory. The disk root must protect
+  // the private directory's name, and the destination must be on that same filesystem.
+  $root = "/mnt/{$c['disk']}";
+  $rootStat = @lstat($root);
+  $parent = realpath(dirname($arr));
+  $parentStat = $parent !== false ? @stat($parent) : false;
+  if (!$rootStat || ($rootStat['mode'] & 0170000) !== 0040000 || $rootStat['uid'] !== 0
+      || ($rootStat['mode'] & 0022) !== 0 || !$parentStat
+      || !str_starts_with($parent.'/', $root.'/') || $parentStat['dev'] !== $rootStat['dev']) {
+    return [false, "no protected staging location on {$c['disk']}, nothing changed"];
+  }
+  try { $stage = $root.'/.moverdeck-'.bin2hex(random_bytes(16)); }
+  catch (Throwable $e) { return [false, 'could not create a private staging name, nothing changed']; }
+  // mkdir is exclusive: never reuse a pre-existing directory or follow its symlink.
+  if (!@mkdir($stage, 0700)) return [false, "could not create private staging on {$c['disk']}, nothing changed"];
+  $tmp = $stage.'/copy';
+  try {
+    exec('cp --preserve=mode,ownership,timestamps -- '.escapeshellarg($cache).' '.escapeshellarg($tmp).' 2>&1', $o, $rc);
+    if ($rc !== 0 || !mm_same_bytes($cache, $tmp)) return [false, "copying to {$c['disk']} failed, nothing changed"];
+    if (!@rename($tmp, $arr)) return [false, "could not put the new copy in place on {$c['disk']}, nothing changed"];
+    if (!mm_same_bytes($cache, $arr)) return [false, "the copy on {$c['disk']} does not match after the swap: the cache copy is kept"];
+    return @unlink($cache) ? [true, "the newer copy replaced the one on {$c['disk']} and left $pool"] : [true, "the newer copy is now on {$c['disk']}, but the cache copy could not be deleted"];
+  } finally {
+    @unlink($tmp);
+    @rmdir($stage);
+  }
 }
 
 // --- HTTP ----------------------------------------------------------------------------------
