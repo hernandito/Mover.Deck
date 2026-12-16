@@ -3,6 +3,7 @@ Link="md-main-button"
 ---
 <?
 // Unraid adds every "Buttons" page to each page's head; Link= keeps it out of the header bar.
+// It reads one small settings file and, on any page but Main, does nothing else.
 // On Main: clicking the mover's Move button starts the history's recorder straight away (so a
 // manual run is recorded from its first second), and, when the option is on, a Mover Deck
 // button sits beside Move.
@@ -12,6 +13,8 @@ $mdMenu = ($mdSettings['menu'] ?? 'yes') !== 'no';
 ?>
 <script>
 $(function () {
+  // Only the Main page has the mover's Move button: everywhere else this stops here.
+  if (!/^\/Main(\/|$)/.test(location.pathname)) return;
   var move = document.getElementById('mover-button');
   if (!move || document.getElementById('md-main-button')) return;
   move.addEventListener('click', function () {

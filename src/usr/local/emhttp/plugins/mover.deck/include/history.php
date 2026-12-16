@@ -565,31 +565,48 @@ function mm_fix_one($op, $pool, $rel) {
   // replace
   if ($c['verdict'] === 'same') return [false, 'the copies are identical: use Remove instead'];
   if ((float)@disk_free_space("/mnt/{$c['disk']}") < $c['cs'] + 64 * 1048576) return [false, "not enough free space on {$c['disk']}"];
-  // Keep staging out of the share's writable directory. The disk root must protect
-  // the private directory's name, and the destination must be on that same filesystem.
-  $root = "/mnt/{$c['disk']}";
-  $rootStat = @lstat($root);
-  $parent = realpath(dirname($arr));
-  $parentStat = $parent !== false ? @stat($parent) : false;
-  if (!$rootStat || ($rootStat['mode'] & 0170000) !== 0040000 || $rootStat['uid'] !== 0
-      || ($rootStat['mode'] & 0022) !== 0 || !$parentStat
-      || !str_starts_with($parent.'/', $root.'/') || $parentStat['dev'] !== $rootStat['dev']) {
-    return [false, "no protected staging location on {$c['disk']}, nothing changed"];
-  }
-  try { $stage = $root.'/.moverdeck-'.bin2hex(random_bytes(16)); }
-  catch (Throwable $e) { return [false, 'could not create a private staging name, nothing changed']; }
-  // mkdir is exclusive: never reuse a pre-existing directory or follow its symlink.
-  if (!@mkdir($stage, 0700)) return [false, "could not create private staging on {$c['disk']}, nothing changed"];
-  $tmp = $stage.'/copy';
+  $r = mm_replace_copy($cache, $arr, "/mnt/{$c['disk']}");
+  if (!$r[0]) return [false, str_replace('%d', $c['disk'], $r[1])];
+  return @unlink($cache) ? [true, "the newer copy replaced the one on {$c['disk']} and left $pool"] : [true, "the newer copy is now on {$c['disk']}, but the cache copy could not be deleted"];
+}
+
+// Puts $src in place of $dst (on the disk mounted at $root), verified byte for byte, or changes nothing.
+// The copy is staged next to $dst, so the swap is one atomic rename on the same filesystem. Unraid's
+// disk and share folders are writable by everyone (nobody:users 0777), so a root-only staging folder
+// isn't possible there; instead the staging file gets an unguessable name and is created exclusively
+// ("x": it fails if anything, a link included, already has that name), so nothing can be planted for
+// it, and it is checked to still be that same regular file before its owner, mode and date are set.
+function mm_replace_copy($src, $dst, $root) {
+  $dir = realpath(dirname($dst));
+  $rootReal = realpath($root);
+  if ($dir === false || $rootReal === false || !str_starts_with($dir.'/', $rootReal.'/')) return [false, 'the folder on %d is not where it should be, nothing changed'];
+  try { $tmp = $dir.'/.moverdeck-'.bin2hex(random_bytes(16)); }
+  catch (Throwable $e) { return [false, 'could not make a staging name, nothing changed']; }
+  $in = @fopen($src, 'rb');
+  $out = $in ? @fopen($tmp, 'xb') : false;
+  if (!$out) { if ($in) fclose($in); return [false, 'could not create the copy on %d, nothing changed']; }
+  $placed = false;
   try {
-    exec('cp --preserve=mode,ownership,timestamps -- '.escapeshellarg($cache).' '.escapeshellarg($tmp).' 2>&1', $o, $rc);
-    if ($rc !== 0 || !mm_same_bytes($cache, $tmp)) return [false, "copying to {$c['disk']} failed, nothing changed"];
-    if (!@rename($tmp, $arr)) return [false, "could not put the new copy in place on {$c['disk']}, nothing changed"];
-    if (!mm_same_bytes($cache, $arr)) return [false, "the copy on {$c['disk']} does not match after the swap: the cache copy is kept"];
-    return @unlink($cache) ? [true, "the newer copy replaced the one on {$c['disk']} and left $pool"] : [true, "the newer copy is now on {$c['disk']}, but the cache copy could not be deleted"];
+    $n = stream_copy_to_stream($in, $out);
+    $ino = fstat($out)['ino'];
+    fclose($in); fclose($out); $in = $out = null;
+    clearstatcache();
+    $st = @lstat($tmp);
+    if ($n !== filesize($src) || !$st || ($st['mode'] & 0170000) !== 0100000 || $st['ino'] !== $ino) return [false, 'copying to %d failed, nothing changed'];
+    // the source's owner, permissions and date, as cp --preserve would
+    @lchown($tmp, fileowner($src));
+    @lchgrp($tmp, filegroup($src));
+    @chmod($tmp, fileperms($src) & 07777);
+    @touch($tmp, filemtime($src));
+    if (!mm_same_bytes($src, $tmp)) return [false, 'copying to %d failed, nothing changed'];
+    if (!@rename($tmp, $dst)) return [false, 'could not put the new copy in place on %d, nothing changed'];
+    $placed = true;
+    if (!mm_same_bytes($src, $dst)) return [false, 'the copy on %d does not match after the swap: the cache copy is kept'];
+    return [true, ''];
   } finally {
-    @unlink($tmp);
-    @rmdir($stage);
+    if ($in) fclose($in);
+    if ($out) fclose($out);
+    if (!$placed) @unlink($tmp);   // unlink never follows a link
   }
 }
 

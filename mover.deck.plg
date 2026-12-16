@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.14">
+<!ENTITY version   "2026.12.16">
 <!ENTITY md5       "9990cacca8175210f6b33755481fac0d">
 <!ENTITY sha256    "5b06dd5d819abcce19151e3c8f91dc786afd40d03df1a664790d9553c0569d8c">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,6 +28,9 @@
         support="https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/">
 
 <CHANGES>
+###2026.12.16
+- Safer Replace: the copy is staged under a random name that is created exclusively (nothing can be planted for it), checked to still be the same file, then swapped in and verified byte for byte as before. This replaces an automated review patch that refused Replace on every disk, since Unraid's disk folders are writable by everyone by default. Thanks to the Community Applications review for pointing out the issue.
+- The button added to Unraid's pages now stops at once on every page but Main.
 ###2026.12.14
 - New: "Do the same for all files" in Look at them. Tick it and Keep the array copy, Keep the cache copy or Leave it applies to every file in the window at once, after one confirmation, instead of one file at a time.
 - Fix: dark themes: readable result badges and orange buttons (dark text, as Unraid's own theme colour), a darker outline on the Run history bars, and the files-per-second caption in the line's green. Thanks to luuvasara.
