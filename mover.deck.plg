@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.16">
+<!ENTITY version   "2026.12.23">
 <!ENTITY md5       "17729dc2ffefcfc8d233f15b0077bc83">
 <!ENTITY sha256    "05cd3c85e62071b13494282d13f4e50b312a8b92de114a1cd77c0b67eacde60e">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,6 +28,8 @@
         support="https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/">
 
 <CHANGES>
+###2026.12.23
+- New: when unRAID's mover logging is off, a note at the top of the Mover tab says so, with a link to Settings, Scheduler. Each run's list of files and the reasons in Left on the cache come from that log; speed and timing are recorded either way.
 ###2026.12.16
 - Safer Replace: the copy is staged under a random name that is created exclusively (nothing can be planted for it), checked to still be the same file, then swapped in and verified byte for byte as before. This replaces an automated review patch that refused Replace on every disk, since Unraid's disk folders are writable by everyone by default. Thanks to the Community Applications review for pointing out the issue.
 - The button added to Unraid's pages now stops at once on every page but Main.

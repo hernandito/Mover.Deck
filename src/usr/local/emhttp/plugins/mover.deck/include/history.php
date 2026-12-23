@@ -801,6 +801,8 @@ if (PHP_SAPI !== 'cli' && basename($_SERVER['SCRIPT_FILENAME'] ?? '') === 'histo
     'onPurpose' => $onPurpose,                       // files and folders the user chose to leave ("Leave it")
     'fix' => mm_settings()['fix'],                   // show the Remove / Replace buttons
     'days' => mm_settings()['days'],
+    // unRAID's mover logging (Settings > Scheduler): the file list of each run comes from it
+    'logging' => ((@parse_ini_file('/boot/config/share.cfg') ?: [])['shareMoverLogging'] ?? 'no') === 'yes',
     'dir' => $dir,
     'recording' => mm_recording(),
     'live' => mm_recording() ? mm_read_json(MM_STATE.'/run-live.json', null) : null,

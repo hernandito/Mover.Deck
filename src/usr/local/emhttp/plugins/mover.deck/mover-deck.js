@@ -475,6 +475,14 @@
   // --- the panels, added once ----------------------------------------------------------------
   const thisRun = el('section', 'mm-panel mm-thisrun');
   route.before(thisRun);
+  // Shown only when unRAID's mover logging is off: each run's file list comes from that log.
+  const logNote = el('section', 'mm-panel mm-lognote');
+  logNote.setAttribute('role', 'note');
+  logNote.innerHTML = '<b>Mover logging is off.</b> Speed and timing are still recorded, but each run\'s list of files ' +
+    '(moved, skipped, failed) and the reasons in <i>Left on the cache</i> come from unRAID\'s mover log. ' +
+    'Turn it on in <a href="/Settings/Scheduler">Settings → Scheduler → Mover logging</a>; runs from then on will list their files.';
+  logNote.hidden = true;
+  thisRun.before(logNote);
   const liveChart = el('div', 'mm-livechart');
   liveCanvas.parentElement.after(liveChart);
   const last = el('section', 'mm-panel mm-last');
@@ -1392,6 +1400,7 @@
       pending = j.pending || [];
       plan = { next: j.next || null, pools: j.pools || [], checkSec: j.checkSec || null };
       leftData = { left: j.left || [], never: j.never || [], comparing: !!j.comparing, onPurpose: j.onPurpose || 0, fix: j.fix || 'no' };
+      logNote.hidden = j.logging !== false;   // only when the server says logging is off
       // A comparison is being made in the background (a few seconds): show it when it's done.
       if (j.comparing && !recompare) recompare = setTimeout(() => { recompare = null; load(); }, 15000);
       // The shares' sizes were measured over 5 minutes ago: the server is measuring them again
