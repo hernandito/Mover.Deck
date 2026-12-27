@@ -216,6 +216,7 @@ if (isset($opt['sizes'])) {
   if ($lock && flock($lock, LOCK_EX | LOCK_NB) && !mm_mover_running()) mm_compare_leftovers(mm_history_dir());
 } elseif (isset($opt['check'])) {
   mm_sync_cron();
+  if ($h = mm_history_dir()) mm_keep_folder(dirname($h), 'Mover Deck');   // out of appdata cleanup tools
   mm_measure_pools();
   if (mm_mover_running() && !mm_recording()) mm_record('check', 0);
   if (mm_import_missed() > 0) {

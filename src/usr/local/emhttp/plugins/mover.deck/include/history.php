@@ -612,6 +612,61 @@ function mm_replace_copy($src, $dst, $root) {
 
 // --- HTTP ----------------------------------------------------------------------------------
 
+// --- keep this plugin's appdata folder out of appdata cleanup tools ------------------------------
+// Appdata cleanup plugins list appdata folders no Docker container uses, and a plugin's own folder
+// looks exactly like that. When one of them is installed (now or later), this puts our folder in its
+// keep list: Appdata Cleanup Plus and Appdata Cleanup NG. Called at install and by the regular
+// background check, so a cleanup plugin installed later learns about our folder within minutes. It
+// only ever adds our own entry (again, if it was removed): it never changes or removes anyone
+// else's, writes under the tool's own lock, and leaves a list it can't read untouched.
+function mm_keep_folder($dir, $label) {
+  $dir = rtrim((string)$dir, '/');
+  if (!preg_match('#^/mnt/([^/]+)/(.+)$#', $dir, $m) || str_contains($dir, '..')) return;
+  // the share path (/mnt/user/appdata/x), the way both tools key folders that are on a pool
+  $share = in_array($m[1], ['user', 'user0'], true) || preg_match('/^(disk\d+|disks|remotes|addons|rootshare)$/', $m[1]) ? $dir : "/mnt/user/$m[2]";
+  $note = "Kept by the $label plugin: its data lives here";
+  // Appdata Cleanup Plus: ignored-paths.json, {"/mnt/user/appdata/x": {path, ignoredAt, name,
+  // sourceSummary, targetSummary}}, locked by ignored-paths.json.lock
+  $acp = '/boot/config/plugins/appdata.cleanup.plus';
+  if (is_file('/var/log/plugins/appdata.cleanup.plus.plg') && is_dir($acp))
+    mm_keep_list("$acp/ignored-paths.json", "$acp/ignored-paths.json.lock", function ($raw) use ($share, $note) {
+      $list = trim($raw) === '' ? [] : json_decode($raw, true);
+      if (!is_array($list) || isset($list[$share])) return null;   // can't read it, or already kept
+      $list[$share] = ['path' => $share, 'ignoredAt' => date('c'), 'name' => basename($share), 'sourceSummary' => $note, 'targetSummary' => ''];
+      return json_encode($list, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    });
+  // Appdata Cleanup NG: ignore.list, one /mnt/user/... path per line, locked by ignore.lock
+  $ng = '/boot/config/plugins/appdata.cleanup.ng';
+  if (is_file('/var/log/plugins/appdata.cleanup.ng.plg') && is_dir($ng))
+    mm_keep_list("$ng/ignore.list", "$ng/ignore.lock", function ($raw) use ($share) {
+      $lines = array_values(array_filter(array_map('trim', explode("\n", str_replace("\r", '', $raw))), 'strlen'));
+      if (in_array($share, array_map(fn($l) => rtrim($l, '/'), $lines), true)) return null;   // already kept
+      $lines[] = $share;
+      return implode("\n", $lines) . "\n";
+    });
+}
+// Change a cleanup tool's keep list under its own lock: $change gets the file's text and returns the
+// new text (or null to leave it alone), written to a temporary file and renamed into place, so the
+// tool never sees it half-written.
+function mm_keep_list($file, $lockFile, $change) {
+  $lock = @fopen($lockFile, 'c+');
+  if (!$lock) return;
+  if (!flock($lock, LOCK_EX)) { fclose($lock); return; }
+  try {
+    $raw = is_file($file) ? @file_get_contents($file) : '';
+    if ($raw === false) return;
+    $new = $change($raw);
+    if ($new === null) return;
+    $tmp = $file . '.tmp.' . getmypid();
+    if (@file_put_contents($tmp, $new) !== strlen($new)) { @unlink($tmp); return; }
+    @chmod($tmp, is_file($file) ? (fileperms($file) & 0777) : 0600);
+    if (!@rename($tmp, $file)) @unlink($tmp);
+  } finally {
+    flock($lock, LOCK_UN);
+    fclose($lock);
+  }
+}
+
 if (PHP_SAPI !== 'cli' && basename($_SERVER['SCRIPT_FILENAME'] ?? '') === 'history.php') {
   header('Content-Type: application/json');
   header('Cache-Control: no-store');
