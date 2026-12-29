@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "mover.deck">
 <!ENTITY author    "hernandito">
-<!ENTITY version   "2026.12.27">
+<!ENTITY version   "2026.12.29">
 <!ENTITY md5       "d23ef698abd847e2afbe752628cfb97c">
 <!ENTITY sha256    "b8028099aae3396a9162f017bf950701276a18e81c1873d8c693d90ce6ed9e2f">
 <!ENTITY github    "hernandito/Mover.Deck">
@@ -28,6 +28,8 @@
         support="https://forums.unraid.net/topic/201605-plugin-mover-deck-watch-the-mover-live-and-see-every-run-it-made-while-you-slept/">
 
 <CHANGES>
+###2026.12.29
+- Safer at boot and with the array stopped: Mover Deck now reads and writes its run history only while the array is started and appdata is really mounted. Before, it relied on the appdata folder existing, which a folder left in memory by another plugin could fake; writing there could keep unRAID from mounting the shares or the pool.
 ###2026.12.27
 - Mover Deck's history folder in appdata is now kept safe from appdata cleanup plugins. When Appdata Cleanup Plus or Appdata Cleanup NG is installed, now or later, Mover Deck adds its folder to that plugin's keep list (within 30 minutes), so a cleanup never offers to delete your run history. It only adds its own entry and never changes anything else there.
 ###2026.12.23

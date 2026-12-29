@@ -297,9 +297,24 @@ function mm_history_dir() {
       $base = "/mnt/$pool/{$m[1]}".($m[2] ?? '');
     }
   }
-  if (!is_dir($base)) return null;
+  // Only with the array started and appdata on a mounted disk, pool or user share. Before that (at
+  // boot, while plugins install, or with the array stopped) a folder under /mnt is only in RAM, and
+  // writing there could keep unRAID from mounting the shares or the pool.
+  $var = @parse_ini_file('/var/local/emhttp/var.ini') ?: [];
+  if (($var['mdState'] ?? '') !== 'STARTED' || !is_dir($base) || !mm_on_mount($base)) return null;
   $dir = "$base/mover.deck/history";
   return is_dir($dir) || @mkdir($dir, 0755, true) ? $dir : null;
+}
+// Is $path on a mounted disk, pool or user share under /mnt (not on the RAM root filesystem)?
+function mm_on_mount($path) {
+  $best = ''; $type = '';
+  foreach (@file('/proc/mounts', FILE_IGNORE_NEW_LINES) ?: [] as $l) {
+    $f = explode(' ', $l);
+    if (count($f) < 3) continue;
+    $mp = str_replace('\040', ' ', $f[1]);
+    if ($mp !== '/' && str_starts_with(rtrim($path, '/') . '/', rtrim($mp, '/') . '/') && strlen($mp) > strlen($best)) { $best = $mp; $type = $f[2]; }
+  }
+  return str_starts_with($best, '/mnt/') && !in_array($type, ['rootfs', 'tmpfs', 'ramfs'], true);
 }
 
 function mm_read_json($file, $default = []) {
