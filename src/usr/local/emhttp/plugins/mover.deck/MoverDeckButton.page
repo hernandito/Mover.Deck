@@ -1,10 +1,13 @@
 Menu="Buttons:99"
 Link="md-main-button"
+Cond="basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) == 'Main'"
 ---
+<!-- This hides the button from appearing in the header menu.  The class is the filename of the .page file -->
+<style>.MoverDeckButton { display:none !important; }</style>
 <?
 // Unraid adds every "Buttons" page to each page's head; Link= keeps it out of the header bar.
-// It reads one small settings file and, on any page but Main, does nothing else.
-// On Main: clicking the mover's Move button starts the history's recorder straight away (so a
+// The Cond= above limits it to Main, so no other page loads it. It reads one small settings file.
+// Clicking the mover's Move button starts the history's recorder straight away (so a
 // manual run is recorded from its first second), and, when the option is on, a Mover Deck
 // button sits beside Move.
 $mdSettings = @parse_ini_file('/boot/config/plugins/mover.deck/settings.cfg') ?: [];
